@@ -43,26 +43,27 @@ export const Header = () => {
   const title = getTitle();
 
   return (
-    <header className={`fixed top-0 left-0 right-0 md:sticky z-40 border-b transition-all duration-150 flex items-center justify-between px-6 md:px-16 ${
-      isScrolled 
-        ? 'h-[48px] md:h-[96px] bg-[var(--color-surface-glass)] backdrop-blur-lg border-[var(--color-border)] shadow-sm' 
-        : 'h-[56px] md:h-[96px] bg-transparent border-transparent'
+    <header className={`fixed top-0 left-0 right-0 md:sticky z-40 transition-all duration-150 flex items-center justify-between px-4 md:px-8 lg:px-12 ${
+      isScrolled
+        ? 'h-[56px] md:h-[92px] nav-shell border-b border-[var(--color-border)]'
+        : 'h-[62px] md:h-[92px] bg-transparent border-b border-transparent'
     }`} style={{ marginLeft: location.pathname === '/' ? 0 : undefined }}>
-      <div className="flex-1">
+      <div className="flex-1 min-w-0">
         <h1 
-          className={`font-semibold text-white tracking-tight transition-all duration-150 ${
-            isScrolled ? 'text-[15px] md:text-3xl' : 'text-[17px] md:text-3xl'
+          className={`section-title text-[var(--color-text-primary)] transition-all duration-150 ${
+            isScrolled ? 'text-[18px] md:text-3xl' : 'text-[20px] md:text-3xl'
           }`} 
           style={{ fontFamily: "var(--font-display)" }}
         >
           {title}
         </h1>
+        <p className="hidden md:block section-kicker mt-1">Shared spending, no awkward math.</p>
       </div>
       
       {/* Desktop Add Expense */}
       <div className="flex items-center gap-4">
         <button 
-          className="hidden md:flex items-center gap-2.5 px-6 py-3 bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] text-white hover:scale-[1.02] rounded-full text-sm font-semibold transition-all shadow-lg active:scale-95" 
+          className="hidden md:flex items-center gap-2.5 px-6 py-3 button-primary text-sm font-semibold active:scale-95" 
           style={{ fontFamily: "var(--font-body)" }} 
           onClick={() => navigate('/add-expense')}
         >
@@ -75,11 +76,11 @@ export const Header = () => {
           onClick={() => navigate('/profile')} 
           className="md:hidden w-[44px] h-[44px] flex items-center justify-center shrink-0"
         >
-          <div className="w-[32px] h-[32px] rounded-full overflow-hidden flex items-center justify-center bg-brand-graphite/30 border border-white/10">
+          <div className="w-[32px] h-[32px] rounded-full overflow-hidden flex items-center justify-center bg-white/5 border border-[var(--color-border)]">
             {avatarUrl ? (
               <img src={avatarUrl} alt="Profile" className="w-full h-full object-cover" />
             ) : (
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-white"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-[var(--color-text-primary)]"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             )}
           </div>
         </button>
@@ -87,4 +88,3 @@ export const Header = () => {
     </header>
   );
 };
-

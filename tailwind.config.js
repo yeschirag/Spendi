@@ -18,12 +18,15 @@ export default {
     extend: {
       colors: {
         brand: {
-          porcelain: "#FFFFFA",
-          charcoal: "#515052",
-          black: "#000103",
-          graphite: "#333138",
-          cinnabar: "#FF312E",
+          porcelain: "#F5F1E8",
+          charcoal: "#8A94B4",
+          black: "#10172B",
+          graphite: "#1A2B52",
+          cinnabar: "#D95B8A",
         },
+        tide: "#2EC9B8",
+        mango: "#F4B54A",
+        haze: "#DDE5F4",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -66,6 +69,7 @@ export default {
       fontFamily: {
         display: "var(--font-display)",
         body: "var(--font-body)",
+        mono: "var(--font-mono)",
       },
       keyframes: {
         "fade-rise": {

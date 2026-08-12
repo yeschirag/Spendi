@@ -45,7 +45,7 @@ export const FriendDetailsPage = () => {
       <button 
         onClick={() => navigate('/friends')}
         className="hidden md:flex items-center gap-2 text-white/50 hover:text-white transition-colors mb-12 text-sm uppercase tracking-widest font-medium w-fit"
-        style={{ fontFamily: "'Inter', sans-serif" }}
+        style={{ fontFamily: "var(--font-body)" }}
       >
         <ArrowLeft size={16} />
         Back to Network
@@ -57,13 +57,13 @@ export const FriendDetailsPage = () => {
             {friend.avatar_url ? (
               <img src={friend.avatar_url} alt={friendName} className="w-full h-full object-cover" />
             ) : (
-              <span className="text-4xl text-white font-medium" style={{ fontFamily: "'Instrument Serif', serif" }}>
+              <span className="text-4xl text-white font-medium" style={{ fontFamily: "var(--font-display)" }}>
                 {friendName.charAt(0).toUpperCase()}
               </span>
             )}
           </div>
           <div>
-            <h1 className="text-5xl md:text-6xl text-white font-normal tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>
+            <h1 className="text-5xl md:text-6xl text-white font-normal tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
               {friendName}
             </h1>
             <p className="text-white/40 mt-2 font-light tracking-wide">{friend.email}</p>
@@ -76,13 +76,13 @@ export const FriendDetailsPage = () => {
             <div className="flex flex-col items-center md:items-end gap-3">
               <div className="flex items-center gap-2">
                 <CheckCircle size={20} className="text-green-400" />
-                <p className="text-xl text-green-400 font-semibold" style={{ fontFamily: "'Inter', sans-serif" }}>All Settled</p>
+                <p className="text-xl text-green-400 font-semibold" style={{ fontFamily: "var(--font-body)" }}>All Settled</p>
               </div>
               <p className="text-sm text-white/50 font-light">No outstanding balance</p>
             </div>
           ) : youOwe > 0 ? (
             <div className="flex flex-col items-center md:items-end gap-3">
-              <p className="text-3xl text-red-400 font-semibold tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>
+              <p className="text-3xl text-red-400 font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
                 ₹{youOwe.toFixed(2)}
               </p>
               <div className="flex items-center gap-2 text-white/60">
@@ -98,7 +98,7 @@ export const FriendDetailsPage = () => {
             </div>
           ) : (
             <div className="flex flex-col items-center md:items-end gap-3">
-              <p className="text-3xl text-green-400 font-semibold tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>
+              <p className="text-3xl text-green-400 font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
                 ₹{owesYou.toFixed(2)}
               </p>
               <div className="flex items-center gap-2 text-white/60">
@@ -117,7 +117,7 @@ export const FriendDetailsPage = () => {
       </div>
 
       <div className="mb-8">
-        <h2 className="text-2xl text-white font-normal tracking-tight mb-6" style={{ fontFamily: "'Instrument Serif', serif" }}>
+        <h2 className="text-2xl text-white font-normal tracking-tight mb-6" style={{ fontFamily: "var(--font-display)" }}>
           Mutual Expenses
         </h2>
         
@@ -135,7 +135,7 @@ export const FriendDetailsPage = () => {
                     <CategoryIcon slug={expense.category} className="text-white/80 w-6 h-6" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h4 className="text-2xl text-white font-normal mb-1 truncate" style={{ fontFamily: "'Instrument Serif', serif" }}>{expense.title}</h4>
+                    <h4 className="text-2xl text-white font-normal mb-1 truncate" style={{ fontFamily: "var(--font-display)" }}>{expense.title}</h4>
                     <div className="flex items-center gap-2 text-xs text-white/40 font-light uppercase tracking-wide">
                       <span>{new Date(expense.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                       <span className="w-1 h-1 rounded-full bg-white/20"></span>
@@ -143,7 +143,7 @@ export const FriendDetailsPage = () => {
                     </div>
                   </div>
                 </div>
-                <div className="text-3xl text-white font-normal tracking-tight pl-4" style={{ fontFamily: "'Instrument Serif', serif" }}>
+                <div className="text-3xl text-white font-normal tracking-tight pl-4" style={{ fontFamily: "var(--font-display)" }}>
                   ₹{expense.amount.toFixed(0)}
                 </div>
               </div>

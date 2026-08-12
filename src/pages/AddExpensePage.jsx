@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Save, Delete } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Save, Delete, Camera } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { ReceiptOCR } from '../components/modals/ReceiptOCR';
 
 export const AddExpensePage = () => {
   const { friends, groups, addExpense, user } = useAppContext();
@@ -18,6 +19,7 @@ export const AddExpensePage = () => {
     : friends;
   
   const [step, setStep] = useState(1);
+  const [isOcrOpen, setIsOcrOpen] = useState(false);
   
   // Step 1: Basics
   const [title, setTitle] = useState('');
@@ -147,6 +149,16 @@ export const AddExpensePage = () => {
     navigate('/dashboard');
   };
 
+  const applyOcrData = (ocrData) => {
+    if (!ocrData) return;
+    setTitle(ocrData.title || title);
+    setAmount(String(ocrData.amount ?? amount));
+    setDate(ocrData.date || date);
+    setCategory(ocrData.category || category);
+    setIsOcrOpen(false);
+    setStep(1);
+  };
+
   const categoriesList = [
     { value: 'food', label: 'Food & Drinks', emoji: '🍔' },
     { value: 'transport', label: 'Transport', emoji: '🚗' },
@@ -214,6 +226,17 @@ export const AddExpensePage = () => {
                 <span className="text-5xl font-bold tracking-tight text-white font-mono min-h-[48px]">
                   {amount || '0.00'}
                 </span>
+              </div>
+
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setIsOcrOpen(true)}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium uppercase tracking-[0.16em] text-white/80 transition hover:border-white/20 hover:bg-white/10 hover:text-white"
+                >
+                  <Camera size={14} />
+                  Scan receipt
+                </button>
               </div>
 
               {/* Custom Numpad Grid */}
@@ -597,6 +620,12 @@ export const AddExpensePage = () => {
           )}
         </AnimatePresence>
       </div>
+
+      <ReceiptOCR
+        isOpen={isOcrOpen}
+        onExtract={applyOcrData}
+        onCancel={() => setIsOcrOpen(false)}
+      />
     </div>
   );
 };

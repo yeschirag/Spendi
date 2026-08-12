@@ -53,68 +53,65 @@ export const FriendsPage = () => {
       
       <button 
         onClick={() => navigate('/dashboard')}
-        className="hidden md:flex items-center gap-2 text-white/50 hover:text-white transition-colors mb-12 text-sm uppercase tracking-widest font-medium w-fit"
-        style={{ fontFamily: "'Inter', sans-serif" }}
+        className="hidden md:flex items-center gap-2 button-quiet mb-12 text-sm font-semibold uppercase tracking-widest w-fit"
       >
         <ArrowLeft size={16} />
         Back
       </button>
 
       <div className="mb-12 hidden md:block">
-        <h1 className="text-6xl md:text-8xl text-white font-normal tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>
+        <div className="section-kicker">Friends</div>
+        <h1 className="section-title text-6xl md:text-8xl text-[var(--color-text-primary)] font-normal tracking-tight">
           Network.
         </h1>
-        <p className="text-white/50 mt-4 text-lg font-light tracking-wide" style={{ fontFamily: "'Inter', sans-serif" }}>Manage your friends and connections.</p>
+        <p className="section-copy mt-4 text-lg">Manage your friends and connections.</p>
       </div>
       
       {/* Tabs Header */}
-      <div className="flex border-b border-border/40 mb-8 overflow-x-auto hide-scrollbar shrink-0">
+      <div className="flex panel-soft mb-8 overflow-x-auto hide-scrollbar shrink-0 p-1">
         <button
           onClick={() => setActiveTab('friends')}
-          className={`relative px-6 py-3 text-sm font-medium tracking-wide uppercase transition-colors ${
-            activeTab === 'friends' ? 'text-white' : 'text-white/40 hover:text-white/70'
+          className={`relative px-6 py-3 text-sm font-semibold tracking-wide uppercase transition-colors rounded-full ${
+            activeTab === 'friends' ? 'bg-[rgba(217,91,138,0.14)] text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
           }`}
-          style={{ fontFamily: "'Inter', sans-serif" }}
         >
           My Friends
           {friends.length > 0 && (
-            <span className="ml-2 bg-brand-porcelain text-brand-black text-xs px-2 py-0.5 rounded-full font-bold">
+            <span className="ml-2 bg-[var(--color-text-primary)] text-[var(--color-bg)] text-xs px-2 py-0.5 rounded-full font-bold">
               {friends.length}
             </span>
           )}
           {activeTab === 'friends' && (
-            <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-brand-porcelain"></div>
+            <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-[var(--color-accent)]"></div>
           )}
         </button>
 
         <button
           onClick={() => setActiveTab('add')}
-          className={`relative px-6 py-3 text-sm font-medium tracking-wide uppercase transition-colors ${
-            activeTab === 'add' ? 'text-white' : 'text-white/40 hover:text-white/70'
+          className={`relative px-6 py-3 text-sm font-semibold tracking-wide uppercase transition-colors rounded-full ${
+            activeTab === 'add' ? 'bg-[rgba(217,91,138,0.14)] text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
           }`}
-          style={{ fontFamily: "'Inter', sans-serif" }}
         >
           Add Friend
           {activeTab === 'add' && (
-            <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-brand-porcelain"></div>
+            <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-[var(--color-accent)]"></div>
           )}
         </button>
 
         <button
           onClick={() => setActiveTab('requests')}
-          className={`relative px-6 py-3 text-sm font-medium tracking-wide uppercase transition-colors ${
-            activeTab === 'requests' ? 'text-white' : 'text-white/40 hover:text-white/70'
+          className={`relative px-6 py-3 text-sm font-semibold tracking-wide uppercase transition-colors rounded-full ${
+            activeTab === 'requests' ? 'bg-[rgba(217,91,138,0.14)] text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
           }`}
-          style={{ fontFamily: "'Inter', sans-serif" }}
         >
           Requests
           {incomingRequests.length > 0 && (
-            <span className="ml-2 bg-brand-porcelain text-brand-black text-xs px-2 py-0.5 rounded-full font-bold">
+            <span className="ml-2 bg-[var(--color-text-primary)] text-[var(--color-bg)] text-xs px-2 py-0.5 rounded-full font-bold">
               {incomingRequests.length}
             </span>
           )}
           {activeTab === 'requests' && (
-            <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-brand-porcelain"></div>
+            <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-[var(--color-accent)]"></div>
           )}
         </button>
       </div>
@@ -143,43 +140,57 @@ export const FriendsPage = () => {
                 const isSettled = owesYou === 0 && youOwe === 0;
 
                 return (
-                  <div key={friend.friendshipId} onClick={() => navigate(`/friend/${friend.id}`)} className="flex items-center justify-between p-6 bg-brand-graphite/20 border border-border rounded-2xl hover:bg-brand-graphite/35 transition-colors group cursor-pointer">
+                  <div key={friend.friendshipId} onClick={() => navigate(`/friend/${friend.id}`)} className="flex items-center justify-between p-6 panel hover:-translate-y-[1px] transition-all group cursor-pointer">
                     <div className="flex items-center gap-5 flex-1 min-w-0">
-                      <div className="w-12 h-12 rounded-full bg-brand-graphite/30 border border-border flex items-center justify-center overflow-hidden shrink-0">
+                      <div className="w-12 h-12 rounded-full panel-soft border border-[var(--color-border)] flex items-center justify-center overflow-hidden shrink-0">
                         {friend.avatar_url ? (
                           <img src={friend.avatar_url} alt={friend.full_name} className="w-full h-full object-cover" />
                         ) : (
-                          <span className="text-xl text-white font-medium" style={{ fontFamily: "'Instrument Serif', serif" }}>
+                          <span className="text-xl text-[var(--color-text-primary)] font-medium">
                             {(friend.display_name || friend.full_name || friend.email).charAt(0).toUpperCase()}
                           </span>
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <span className="text-lg text-white font-medium block truncate">{friendName}</span>
+                        <span className="text-lg text-[var(--color-text-primary)] font-medium block truncate">{friendName}</span>
                         <div className="flex items-center gap-3 mt-1 flex-wrap">
                           {isSettled ? (
-                            <span className="text-xs text-white/40 uppercase tracking-widest font-medium shrink-0">Settled up</span>
+                            <span className="text-xs text-[var(--color-success)] uppercase tracking-widest font-medium shrink-0">✓ Settled</span>
                           ) : youOwe > 0 ? (
-                            <span className="text-xs text-brand-cinnabar font-semibold uppercase tracking-widest shrink-0">You owe ₹{youOwe.toFixed(2)}</span>
+                            <span className="text-xs text-[var(--color-destructive)] font-semibold uppercase tracking-widest shrink-0">You owe ₹{youOwe.toFixed(2)}</span>
                           ) : (
-                            <span className="text-xs text-brand-porcelain font-semibold uppercase tracking-widest shrink-0">Owes you ₹{owesYou.toFixed(2)}</span>
+                            <span className="text-xs text-[var(--color-success)] font-semibold uppercase tracking-widest shrink-0">Owes you ₹{owesYou.toFixed(2)}</span>
                           )}
                         </div>
                       </div>
                     </div>
                     
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if(window.confirm(`Remove ${friendName} from friends?`)) {
-                          removeFriend(friend.friendshipId);
-                        }
-                      }}
-                      className="p-3 text-brand-cinnabar/50 hover:text-brand-cinnabar hover:bg-brand-cinnabar/10 rounded-full transition-colors opacity-0 group-hover:opacity-100"
-                      title="Remove Friend"
-                    >
-                      <Trash2 size={18} />
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {!isSettled && (
+                        <button 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/friend/${friend.id}`);
+                          }}
+                          className={`px-3 py-2 rounded-lg text-xs font-semibold uppercase tracking-wider transition-colors shrink-0 ${youOwe > 0 ? 'bg-[rgba(242,109,143,0.12)] text-[var(--color-destructive)] hover:bg-[rgba(242,109,143,0.18)]' : 'bg-[rgba(46,201,184,0.12)] text-[var(--color-success)] hover:bg-[rgba(46,201,184,0.18)]'}`}
+                          title="Settle Balance"
+                        >
+                          Settle
+                        </button>
+                      )}
+                      <button 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if(window.confirm(`Remove ${friendName} from friends?`)) {
+                            removeFriend(friend.friendshipId);
+                          }
+                        }}
+                        className="p-3 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-white/5 rounded-full transition-colors"
+                        title="Remove Friend"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
                   </div>
                 );
               })
@@ -190,15 +201,14 @@ export const FriendsPage = () => {
         {/* TAB: ADD FRIENDS */}
         {activeTab === 'add' && (
           <div className="flex flex-col gap-8 animate-fade-in">
-            <div className="relative group">
-              <Search className="absolute left-6 top-1/2 -translate-y-1/2 text-white/30 group-focus-within:text-white transition-colors" size={20} />
+              <div className="relative group">
+              <Search className="absolute left-6 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] group-focus-within:text-[var(--color-text-primary)] transition-colors" size={20} />
               <input 
                 type="text" 
                 placeholder="Search by email or name..." 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-brand-graphite/20 border border-border rounded-full py-5 pl-16 pr-6 text-white placeholder-white/30 focus:outline-none focus:border-white/40 focus:bg-brand-graphite/40 transition-all text-lg"
-                style={{ fontFamily: "'Inter', sans-serif" }}
+                className="field w-full py-5 pl-16 pr-6 text-lg"
                 autoFocus
               />
             </div>
@@ -221,7 +231,7 @@ export const FriendsPage = () => {
                         {user.avatar_url ? (
                           <img src={user.avatar_url} alt={user.full_name} className="w-full h-full object-cover" />
                         ) : (
-                          <span className="text-xl text-white font-medium" style={{ fontFamily: "'Instrument Serif', serif" }}>
+                          <span className="text-xl text-white font-medium" style={{ fontFamily: "var(--font-display)" }}>
                             {(user.display_name || user.full_name || user.email).charAt(0).toUpperCase()}
                           </span>
                         )}
@@ -275,7 +285,7 @@ export const FriendsPage = () => {
             
             {/* Incoming */}
             <div>
-              <h3 className="text-sm font-light text-white/40 uppercase tracking-widest mb-6" style={{ fontFamily: "'Inter', sans-serif" }}>Incoming Requests ({incomingRequests.length})</h3>
+              <h3 className="text-sm font-light text-white/40 uppercase tracking-widest mb-6" style={{ fontFamily: "var(--font-body)" }}>Incoming Requests ({incomingRequests.length})</h3>
               <div className="flex flex-col gap-4">
                 {incomingRequests.length === 0 ? (
                   <p className="text-white/30 text-sm font-light italic">No pending incoming requests.</p>
@@ -289,7 +299,7 @@ export const FriendsPage = () => {
                             {profile?.avatar_url ? (
                               <img src={profile.avatar_url} alt={profile.full_name} className="w-full h-full object-cover" />
                             ) : (
-                              <span className="text-xl text-white font-medium" style={{ fontFamily: "'Instrument Serif', serif" }}>
+                              <span className="text-xl text-white font-medium" style={{ fontFamily: "var(--font-display)" }}>
                                 {(profile?.display_name || profile?.full_name || profile?.email || '?').charAt(0).toUpperCase()}
                               </span>
                             )}
@@ -325,7 +335,7 @@ export const FriendsPage = () => {
 
             {/* Outgoing */}
             <div>
-              <h3 className="text-sm font-light text-white/40 uppercase tracking-widest mb-6" style={{ fontFamily: "'Inter', sans-serif" }}>Sent Requests ({outgoingRequests.length})</h3>
+              <h3 className="text-sm font-light text-white/40 uppercase tracking-widest mb-6" style={{ fontFamily: "var(--font-body)" }}>Sent Requests ({outgoingRequests.length})</h3>
               <div className="flex flex-col gap-4">
                 {outgoingRequests.length === 0 ? (
                   <p className="text-white/30 text-sm font-light italic">No pending outgoing requests.</p>
@@ -339,7 +349,7 @@ export const FriendsPage = () => {
                             {profile?.avatar_url ? (
                               <img src={profile.avatar_url} alt={profile.full_name} className="w-full h-full object-cover" />
                             ) : (
-                              <span className="text-lg text-white font-medium" style={{ fontFamily: "'Instrument Serif', serif" }}>
+                              <span className="text-lg text-white font-medium" style={{ fontFamily: "var(--font-display)" }}>
                                 {(profile?.display_name || profile?.full_name || profile?.email || '?').charAt(0).toUpperCase()}
                               </span>
                             )}

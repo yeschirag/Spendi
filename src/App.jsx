@@ -48,8 +48,8 @@ const JoinGroupRoute = () => {
     handleJoin();
   }, [token, navigate]);
 
-  if (loading) return <div className="min-h-screen bg-black flex items-center justify-center text-white/50 animate-pulse">Joining group...</div>;
-  return <div className="min-h-screen bg-black flex flex-col items-center justify-center text-white p-6"><h1 className="text-3xl mb-4 text-red-400">Failed to join</h1><p className="text-white/50 mb-8">{error}</p><button onClick={() => navigate('/groups')} className="px-6 py-2 bg-white text-black rounded-full">Go to Groups</button></div>;
+  if (loading) return <div className="min-h-screen app-shell flex items-center justify-center text-[var(--color-text-secondary)] animate-pulse">Joining group...</div>;
+  return <div className="min-h-screen app-shell flex flex-col items-center justify-center text-[var(--color-text-primary)] p-6"><h1 className="section-title text-3xl mb-4 text-[var(--color-destructive)]">Failed to join</h1><p className="section-copy mb-8">{error}</p><button onClick={() => navigate('/groups')} className="button-primary px-6 py-3">Go to Groups</button></div>;
 };
 
 function MainLayout({ children }) {
@@ -61,23 +61,23 @@ function MainLayout({ children }) {
 
   if (loadingData) {
     return (
-      <div className="min-h-screen bg-black flex flex-col items-center justify-center gap-6">
-        <img src="/logo.png" alt="Spendi" className="w-12 h-12 object-contain filter invert brightness-0 animate-pulse" />
+      <div className="min-h-screen app-shell flex flex-col items-center justify-center gap-6">
+        <img src="/logo.png" alt="Spendi" className="w-12 h-12 object-contain animate-soft-drift" />
         <div className="w-48 h-1 bg-white/10 rounded-full overflow-hidden">
-          <div className="h-full bg-white/40 w-1/2 animate-[progress_1.5s_ease-in-out_infinite]"></div>
+          <div className="h-full bg-[var(--color-accent)] w-1/2 animate-[progress_1.5s_ease-in-out_infinite]"></div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen bg-black bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-white/[0.03] via-black to-black text-white font-body selection:bg-white/20 relative">
+    <div className="app-shell flex min-h-screen bg-[var(--color-bg)] text-[var(--color-text-primary)] font-body selection:bg-[rgba(217,91,138,0.26)] relative">
       <AppTour />
       <div className="hidden md:block">
         <Sidebar isOpen={isSidebarOpen} onClose={closeSidebar} />
       </div>
       
-      <main className="flex-1 flex flex-col min-w-0 min-h-screen pb-24 md:pb-0 ml-0 md:ml-[280px]">
+      <main className="app-shell flex-1 flex flex-col min-w-0 min-h-screen pb-24 md:pb-0 ml-0 md:ml-[280px]">
         <Header onToggleMenu={toggleSidebar} />
         {children}
       </main>

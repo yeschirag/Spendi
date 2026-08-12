@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
-import { ArrowLeft, Users, Link as LinkIcon, Check, Plus } from 'lucide-react';
+import { ArrowLeft, Users, Link as LinkIcon, Check, Plus, AlertCircle, CheckCircle } from 'lucide-react';
 import * as db from '../services/db';
+import { getSettlementPlan, recordSettlement } from '../services/settlement';
 
 export const GroupDetailsPage = () => {
   const { id } = useParams();
@@ -11,8 +12,10 @@ export const GroupDetailsPage = () => {
   
   const [group, setGroup] = useState(null);
   const [expenses, setExpenses] = useState([]);
+  const [settlementPlan, setSettlementPlan] = useState([]);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [settlingId, setSettlingId] = useState(null);
 
   useEffect(() => {
     const fetchDetails = async () => {
@@ -20,6 +23,9 @@ export const GroupDetailsPage = () => {
         const { group, expenses } = await db.getGroupDetails(id);
         setGroup(group);
         setExpenses(expenses);
+
+        const plan = await getSettlementPlan(id);
+        setSettlementPlan(plan);
       } catch (err) {
         console.error(err);
       } finally {
@@ -103,23 +109,43 @@ export const GroupDetailsPage = () => {
 
   const groupBalances = calculateBalances();
   const totalSpent = expenses.reduce((acc, exp) => acc + parseFloat(exp.amount), 0);
+  const memberMap = Object.fromEntries((group?.group_members || []).map(member => [member.user_id, member.profiles?.display_name || member.profiles?.full_name || member.profiles?.email?.split('@')[0] || 'Unknown']));
+
+  const handleMarkSettled = async (transaction) => {
+    try {
+      setSettlingId(`${transaction.from_user_id}-${transaction.to_user_id}`);
+      await recordSettlement({
+        groupId: id,
+        payerId: transaction.from_user_id,
+        payeeId: transaction.to_user_id,
+        amount: transaction.amount
+      });
+      setSettlementPlan((current) => current.filter((entry) => {
+        return !(entry.from_user_id === transaction.from_user_id && entry.to_user_id === transaction.to_user_id && entry.amount === transaction.amount);
+      }));
+    } catch (error) {
+      console.error('Failed to record settlement:', error);
+    } finally {
+      setSettlingId(null);
+    }
+  };
 
   return (
     <div className="flex-1 p-6 md:p-16 flex flex-col max-w-7xl mx-auto w-full bg-transparent min-h-screen animate-fade-in pb-32 md:pb-16">
-      <button onClick={() => navigate('/groups')} className="hidden md:flex items-center gap-2 text-white/50 hover:text-white transition-colors mb-8 text-sm uppercase tracking-widest font-medium">
+      <button onClick={() => navigate('/groups')} className="hidden md:flex items-center gap-2 button-quiet mb-8 text-sm font-semibold uppercase tracking-widest">
           <ArrowLeft size={16} /> Back
       </button>
 
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-12 md:mb-16 gap-6 border-b border-border/45 pb-12">
+      <div className="panel p-6 md:p-8 flex flex-col md:flex-row justify-between items-start md:items-end mb-12 md:mb-16 gap-6">
         <div className="hidden md:flex items-center gap-6">
-          <div className="w-24 h-24 rounded-full bg-brand-graphite/20 flex items-center justify-center shrink-0">
-            <Users size={32} className="text-white/50" />
+          <div className="w-24 h-24 rounded-full panel-soft flex items-center justify-center shrink-0">
+            <Users size={32} className="text-[var(--color-text-secondary)]" />
           </div>
           <div>
-            <h1 className="text-5xl md:text-6xl mb-2 text-white" style={{ fontFamily: "'Instrument Serif', serif" }}>
+            <h1 className="section-title text-5xl md:text-6xl mb-2 text-[var(--color-text-primary)]">
               {group.name}
             </h1>
-            <p className="text-white/50 text-lg font-light" style={{ fontFamily: "'Inter', sans-serif" }}>
+            <p className="section-copy text-lg">
               {group.description || 'No description provided'}
             </p>
           </div>
@@ -127,18 +153,18 @@ export const GroupDetailsPage = () => {
 
         {/* Mobile Description */}
         <div className="md:hidden w-full">
-          <p className="text-white/50 text-base font-light mb-2" style={{ fontFamily: "'Inter', sans-serif" }}>
+          <p className="section-copy text-base mb-2">
             {group.description || 'No description provided'}
           </p>
         </div>
         
         <div className="flex flex-wrap gap-4 w-full md:w-auto">
-          <button onClick={() => navigate(`/add-expense?group=${group.id}`)} className="flex-1 md:flex-none flex items-center justify-center gap-2 bg-brand-porcelain text-brand-black hover:scale-[1.02] px-5 py-2.5 rounded-full transition-all text-sm font-medium">
+          <button onClick={() => navigate(`/add-expense?group=${group.id}`)} className="flex-1 md:flex-none flex items-center justify-center gap-2 button-primary px-5 py-2.5 text-sm font-semibold">
             <Plus size={16} strokeWidth={2.5} />
             Add Expense
           </button>
-          <button onClick={handleInvite} className="flex-1 md:flex-none flex items-center justify-center gap-2 bg-brand-graphite/20 hover:bg-brand-graphite/40 text-white px-5 py-2.5 rounded-full border border-border transition-all text-sm">
-            {copied ? <Check size={16} className="text-brand-porcelain" /> : <LinkIcon size={16} />}
+          <button onClick={handleInvite} className="flex-1 md:flex-none flex items-center justify-center gap-2 button-secondary px-5 py-2.5 text-sm font-semibold">
+            {copied ? <Check size={16} className="text-[var(--color-success)]" /> : <LinkIcon size={16} />}
             {copied ? 'Link Copied!' : 'Invite'}
           </button>
         </div>
@@ -147,27 +173,27 @@ export const GroupDetailsPage = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
         
         <div className="lg:col-span-2 space-y-8">
-          <h2 className="text-3xl text-white" style={{ fontFamily: "'Instrument Serif', serif" }}>Group Expenses</h2>
+          <h2 className="section-title text-3xl text-[var(--color-text-primary)]">Group Expenses</h2>
           
-          <div className="bg-brand-graphite/20 border border-border rounded-[2rem] p-8">
-            <div className="text-5xl text-white mb-2" style={{ fontFamily: "'Instrument Serif', serif" }}>
+          <div className="panel p-8">
+            <div className="data-number text-5xl text-[var(--color-text-primary)] mb-2">
               ₹{totalSpent.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
-            <div className="text-white/50 text-sm font-light uppercase tracking-widest mb-8">Total Group Spend</div>
+            <div className="section-kicker mb-8">Total group spend</div>
             
             <div className="space-y-4">
               {expenses.length === 0 ? (
-                <div className="text-center py-12 text-white/40">No expenses in this group yet.</div>
+                <div className="text-center py-12 text-[var(--color-text-muted)]">No expenses in this group yet.</div>
               ) : (
                 expenses.map(exp => (
-                  <div key={exp.id} className="flex items-center justify-between p-4 bg-brand-black/20 rounded-2xl border border-border/40">
+                  <div key={exp.id} className="flex items-center justify-between p-4 panel-soft">
                     <div className="flex flex-col">
-                      <span className="text-white text-lg">{exp.title}</span>
-                      <span className="text-white/40 text-sm">{new Date(exp.date).toLocaleDateString()} • {exp.category.name}</span>
+                      <span className="text-[var(--color-text-primary)] text-lg">{exp.title}</span>
+                      <span className="text-[var(--color-text-muted)] text-sm">{new Date(exp.date).toLocaleDateString()} • {exp.category.name}</span>
                     </div>
                     <div className="text-right">
-                      <div className="text-white text-xl font-medium">₹{parseFloat(exp.amount).toFixed(2)}</div>
-                      <div className="text-white/40 text-xs mt-1">Paid by {exp.expense_participants.find(p => p.amount_paid > 0)?.profiles?.display_name || 'Someone'}</div>
+                      <div className="data-number text-xl text-[var(--color-text-primary)]">₹{parseFloat(exp.amount).toFixed(2)}</div>
+                      <div className="text-[var(--color-text-muted)] text-xs mt-1">Paid by {exp.expense_participants.find(p => p.amount_paid > 0)?.profiles?.display_name || 'Someone'}</div>
                     </div>
                   </div>
                 ))
@@ -177,30 +203,51 @@ export const GroupDetailsPage = () => {
         </div>
 
         <div className="space-y-8">
-          <h2 className="text-3xl text-white" style={{ fontFamily: "'Instrument Serif', serif" }}>Balances</h2>
+          <h2 className="section-title text-3xl text-[var(--color-text-primary)]">Settlement Status</h2>
           
-          <div className="bg-brand-graphite/20 border border-border rounded-[2rem] p-6 space-y-4">
-            {groupBalances.length === 0 ? (
-              <div className="text-center py-8 text-white/40">All settled up!</div>
+          <div className="panel p-6 space-y-4">
+            <div className="mb-6 p-4 rounded-2xl panel-soft flex items-start gap-3">
+              <AlertCircle size={18} className="text-[var(--color-destructive)] shrink-0 mt-0.5" />
+              <div className="text-sm text-[var(--color-text-secondary)] font-medium">
+                {settlementPlan.length > 0 ? `${settlementPlan.length} settlement suggestions ready.` : 'No outstanding balances in this group.'}
+              </div>
+            </div>
+
+            {settlementPlan.length === 0 ? (
+              <div className="text-center py-8">
+                <CheckCircle size={40} className="mx-auto text-[var(--color-success)] mb-3" />
+                <p className="text-[var(--color-text-primary)] font-semibold">All settled up</p>
+                <p className="text-[var(--color-text-muted)] text-sm mt-2">No outstanding balances in this group.</p>
+              </div>
             ) : (
-              groupBalances.map((bal, i) => (
-                <div key={i} className="flex items-center justify-between p-4 bg-brand-black/20 rounded-xl border border-border/40">
-                  <div className="flex flex-col">
-                    <span className="text-white font-medium">{bal.debtor} <span className="text-white/30 font-normal mx-1">owes</span> {bal.creditor}</span>
+              <div className="space-y-3">
+                {settlementPlan.map((txn, index) => (
+                  <div key={`${txn.from_user_id}-${txn.to_user_id}-${index}`} className="flex items-center justify-between gap-3 p-4 panel-soft">
+                    <div className="flex flex-col">
+                      <span className="text-[var(--color-text-primary)] font-medium">{memberMap[txn.from_user_id] || 'Unknown'} → {memberMap[txn.to_user_id] || 'Unknown'}</span>
+                      <span className="text-[var(--color-text-muted)] text-xs uppercase tracking-widest mt-1">Suggested payment</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="data-number text-lg text-[var(--color-text-primary)]">₹{Number(txn.amount).toFixed(2)}</span>
+                      <button
+                        className="px-3 py-1.5 rounded-lg border border-[rgba(46,201,184,0.28)] bg-[rgba(46,201,184,0.10)] text-[var(--color-success)] text-xs font-semibold disabled:opacity-50"
+                        onClick={() => handleMarkSettled(txn)}
+                        disabled={settlingId === `${txn.from_user_id}-${txn.to_user_id}`}
+                      >
+                        {settlingId === `${txn.from_user_id}-${txn.to_user_id}` ? 'Settling...' : 'Mark as settled'}
+                      </button>
+                    </div>
                   </div>
-                  <span className={`font-semibold ${bal.isYouOwe ? 'text-brand-cinnabar' : bal.isOwedToYou ? 'text-brand-porcelain' : 'text-white/70'}`}>
-                    ₹{bal.amount.toFixed(2)}
-                  </span>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </div>
 
-          <h2 className="text-3xl text-white mt-12" style={{ fontFamily: "'Instrument Serif', serif" }}>Members</h2>
-          <div className="bg-brand-graphite/20 border border-border rounded-[2rem] p-6 space-y-4">
+          <h2 className="section-title text-3xl text-[var(--color-text-primary)] mt-12">Members</h2>
+          <div className="panel p-6 space-y-4">
             {group.group_members.map(m => (
               <div key={m.user_id} className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-full bg-brand-graphite/30 flex items-center justify-center text-white/50 text-sm overflow-hidden shrink-0">
+                <div className="w-10 h-10 rounded-full panel-soft flex items-center justify-center text-[var(--color-text-muted)] text-sm overflow-hidden shrink-0">
                   {m.profiles?.avatar_url ? (
                     <img src={m.profiles.avatar_url} alt="" className="w-full h-full object-cover" />
                   ) : (
@@ -208,8 +255,8 @@ export const GroupDetailsPage = () => {
                   )}
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-white">{m.profiles?.display_name || m.profiles?.full_name || m.profiles?.email || 'Unknown'} {m.user_id === user.id && '(You)'}</span>
-                  <span className="text-white/30 text-xs capitalize">{m.role}</span>
+                  <span className="text-[var(--color-text-primary)]">{m.profiles?.display_name || m.profiles?.full_name || m.profiles?.email || 'Unknown'} {m.user_id === user.id && '(You)'}</span>
+                  <span className="text-[var(--color-text-muted)] text-xs capitalize">{m.role}</span>
                 </div>
               </div>
             ))}

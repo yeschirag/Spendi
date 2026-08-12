@@ -83,13 +83,13 @@ export const ExpenseModal = ({ onClose }) => {
       <div className="relative w-full max-w-lg glass-card rounded-[2rem] shadow-2xl flex flex-col max-h-[90vh] animate-fade-rise">
         
         <div className="flex items-center justify-between p-8 border-b border-border shrink-0">
-          <h3 className="text-4xl font-normal text-white" style={{ fontFamily: "'Instrument Serif', serif" }}>Add Expense.</h3>
+          <h3 className="text-4xl font-normal text-white" style={{ fontFamily: "var(--font-display)" }}>Add Expense.</h3>
           <button className="w-10 h-10 flex items-center justify-center rounded-full bg-brand-graphite/40 hover:bg-brand-graphite/80 border border-border/30 text-white/50 hover:text-white transition-colors" onClick={onClose}>
             <X size={20} />
           </button>
         </div>
         
-        <form onSubmit={handleSubmit} className="p-8 flex flex-col gap-6 overflow-y-auto" style={{ fontFamily: "'Inter', sans-serif" }}>
+        <form onSubmit={handleSubmit} className="p-8 flex flex-col gap-6 overflow-y-auto" style={{ fontFamily: "var(--font-body)" }}>
           
           <div className="flex flex-col gap-2">
             <label htmlFor="expenseTitle" className="text-sm font-light text-white/50 tracking-wide uppercase">Title</label>

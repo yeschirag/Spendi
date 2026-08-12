@@ -28,14 +28,14 @@ const CustomTooltip = ({
               if (skipProps?.onClick) skipProps.onClick(e);
             }}
             className="text-white/40 text-sm font-medium hover:text-white transition-colors" 
-            style={{ fontFamily: "'Inter', sans-serif" }}
+            style={{ fontFamily: "var(--font-body)" }}
           >
             Skip
           </button>
         )}
         <div className="flex items-center gap-4 ml-auto">
           {index > 0 && (
-            <button {...backProps} className="text-white/60 text-sm font-medium hover:text-white transition-colors" style={{ fontFamily: "'Inter', sans-serif" }}>
+            <button {...backProps} className="text-white/60 text-sm font-medium hover:text-white transition-colors" style={{ fontFamily: "var(--font-body)" }}>
               Back
             </button>
           )}
@@ -48,7 +48,7 @@ const CustomTooltip = ({
               if (primaryProps?.onClick) primaryProps.onClick(e);
             }}
             className="bg-white text-black px-5 py-2.5 rounded-full text-sm font-medium hover:scale-105 transition-transform" 
-            style={{ fontFamily: "'Inter', sans-serif" }}
+            style={{ fontFamily: "var(--font-body)" }}
           >
             {isLastStep ? 'Get Started' : 'Next'}
           </button>
@@ -88,8 +88,8 @@ export const AppTour = () => {
       target: 'body',
       content: (
         <div>
-          <h3 className="text-4xl font-normal mb-3 text-white tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>Welcome to Spendi!</h3>
-          <p className="text-sm font-light text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>Let's take a quick tour to show you around your new financial dashboard.</p>
+          <h3 className="text-4xl font-normal mb-3 text-white tracking-tight" style={{ fontFamily: "var(--font-display)" }}>Welcome to Spendi!</h3>
+          <p className="text-sm font-light text-white/70" style={{ fontFamily: "var(--font-body)" }}>Let's take a quick tour to show you around your new financial dashboard.</p>
         </div>
       ),
       placement: 'center',
@@ -100,8 +100,8 @@ export const AppTour = () => {
       target: '.tour-balances',
       content: (
         <div>
-          <h4 className="font-medium mb-1 text-white text-lg" style={{ fontFamily: "'Inter', sans-serif" }}>Your Net Balances</h4>
-          <p className="text-sm font-light text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>Here you can instantly see the total amount you owe others, and the total amount others owe you.</p>
+          <h4 className="font-medium mb-1 text-white text-lg" style={{ fontFamily: "var(--font-body)" }}>Your Net Balances</h4>
+          <p className="text-sm font-light text-white/70" style={{ fontFamily: "var(--font-body)" }}>Here you can instantly see the total amount you owe others, and the total amount others owe you.</p>
         </div>
       ),
       placement: 'bottom',
@@ -111,8 +111,8 @@ export const AppTour = () => {
       target: '.tour-add-expense',
       content: (
         <div>
-          <h4 className="font-medium mb-1 text-white text-lg" style={{ fontFamily: "'Inter', sans-serif" }}>Log an Expense</h4>
-          <p className="text-sm font-light text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>Click this button to quickly add a new expense and split it with your friends.</p>
+          <h4 className="font-medium mb-1 text-white text-lg" style={{ fontFamily: "var(--font-body)" }}>Log an Expense</h4>
+          <p className="text-sm font-light text-white/70" style={{ fontFamily: "var(--font-body)" }}>Click this button to quickly add a new expense and split it with your friends.</p>
         </div>
       ),
       placement: 'top',
@@ -122,8 +122,8 @@ export const AppTour = () => {
       target: '.tour-network',
       content: (
         <div>
-          <h4 className="font-medium mb-1 text-white text-lg" style={{ fontFamily: "'Inter', sans-serif" }}>Your Network</h4>
-          <p className="text-sm font-light text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>Manage your friends, view individual balances, and see your mutual expense history here.</p>
+          <h4 className="font-medium mb-1 text-white text-lg" style={{ fontFamily: "var(--font-body)" }}>Your Network</h4>
+          <p className="text-sm font-light text-white/70" style={{ fontFamily: "var(--font-body)" }}>Manage your friends, view individual balances, and see your mutual expense history here.</p>
         </div>
       ),
       placement: 'top',

@@ -147,7 +147,7 @@ export const EditExpensePage = () => {
         <button 
           onClick={() => navigate(-1)}
           className="hidden md:flex items-center gap-2 text-white/50 hover:text-white transition-colors text-sm uppercase tracking-widest font-medium"
-          style={{ fontFamily: "'Inter', sans-serif" }}
+          style={{ fontFamily: "var(--font-body)" }}
         >
           <ArrowLeft size={16} />
           {isEditing ? 'Cancel Edit' : 'Back'}
@@ -155,7 +155,7 @@ export const EditExpensePage = () => {
         <button 
           onClick={handleDelete}
           className="flex items-center gap-2 text-brand-cinnabar/80 hover:text-brand-cinnabar transition-colors text-sm uppercase tracking-widest font-medium"
-          style={{ fontFamily: "'Inter', sans-serif" }}
+          style={{ fontFamily: "var(--font-body)" }}
         >
           <Trash2 size={16} />
           Delete
@@ -164,10 +164,10 @@ export const EditExpensePage = () => {
 
       <div className="max-w-3xl mx-auto w-full">
         <div className="mb-12">
-          <h1 className="text-5xl md:text-8xl text-white font-normal tracking-tight mb-4" style={{ fontFamily: "'Instrument Serif', serif" }}>
+          <h1 className="text-5xl md:text-8xl text-white font-normal tracking-tight mb-4" style={{ fontFamily: "var(--font-display)" }}>
             {isEditing ? 'Edit.' : 'Details.'}
           </h1>
-          <p className="text-white/50 text-lg font-light tracking-wide" style={{ fontFamily: "'Inter', sans-serif" }}>
+          <p className="text-white/50 text-lg font-light tracking-wide" style={{ fontFamily: "var(--font-body)" }}>
             {isEditing ? 'Update the details of your expense.' : 'View expense details.'}
           </p>
         </div>
@@ -175,23 +175,23 @@ export const EditExpensePage = () => {
         <form onSubmit={handleSubmit} className="flex flex-col gap-8">
           
           <div className="group">
-            <label className="block text-xs font-medium text-white/40 uppercase tracking-widest mb-3 transition-colors group-focus-within:text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>What was this for?</label>
+            <label className="block text-xs font-medium text-white/40 uppercase tracking-widest mb-3 transition-colors group-focus-within:text-white/70" style={{ fontFamily: "var(--font-body)" }}>What was this for?</label>
             <input 
               type="text" 
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g., Dinner at the space station"
               className={`w-full bg-transparent border-b pb-4 text-3xl text-white placeholder-white/20 focus:outline-none transition-colors ${isEditing ? 'border-border focus:border-brand-porcelain' : 'border-transparent cursor-default'}`}
-              style={{ fontFamily: "'Instrument Serif', serif" }}
+              style={{ fontFamily: "var(--font-display)" }}
               readOnly={!isEditing}
               autoFocus={isEditing}
             />
           </div>
 
           <div className="group mt-4">
-            <label className="block text-xs font-medium text-white/40 uppercase tracking-widest mb-3 transition-colors group-focus-within:text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>Amount</label>
+            <label className="block text-xs font-medium text-white/40 uppercase tracking-widest mb-3 transition-colors group-focus-within:text-white/70" style={{ fontFamily: "var(--font-body)" }}>Amount</label>
             <div className="relative">
-              <span className="absolute left-0 top-0 bottom-4 flex items-center text-3xl text-white/50 font-normal" style={{ fontFamily: "'Instrument Serif', serif" }}>₹</span>
+              <span className="absolute left-0 top-0 bottom-4 flex items-center text-3xl text-white/50 font-normal" style={{ fontFamily: "var(--font-display)" }}>₹</span>
               <input 
                 type="number" 
                 value={amount}
@@ -200,7 +200,7 @@ export const EditExpensePage = () => {
                 step="0.01"
                 min="0"
                 className={`w-full bg-transparent border-b pb-4 pl-8 text-3xl text-white placeholder-white/20 focus:outline-none transition-colors ${isEditing ? 'border-border focus:border-brand-porcelain' : 'border-transparent cursor-default'}`}
-                style={{ fontFamily: "'Instrument Serif', serif" }}
+                style={{ fontFamily: "var(--font-display)" }}
                 readOnly={!isEditing}
               />
             </div>
@@ -208,24 +208,24 @@ export const EditExpensePage = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mt-4">
             <div className="group">
-              <label className="block text-xs font-medium text-white/40 uppercase tracking-widest mb-3 transition-colors group-focus-within:text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>Date</label>
+              <label className="block text-xs font-medium text-white/40 uppercase tracking-widest mb-3 transition-colors group-focus-within:text-white/70" style={{ fontFamily: "var(--font-body)" }}>Date</label>
               <input 
                 type="date" 
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
                 className={`w-full bg-transparent border-b pb-4 text-xl text-white focus:outline-none transition-colors ${isEditing ? 'border-border focus:border-brand-porcelain' : 'border-transparent cursor-default'}`}
-                style={{ fontFamily: "'Inter', sans-serif", colorScheme: "dark" }}
+                style={{ fontFamily: "var(--font-body)", colorScheme: "dark" }}
                 readOnly={!isEditing}
               />
             </div>
 
             <div className="group">
-              <label className="block text-xs font-medium text-white/40 uppercase tracking-widest mb-3 transition-colors group-focus-within:text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>Category</label>
+              <label className="block text-xs font-medium text-white/40 uppercase tracking-widest mb-3 transition-colors group-focus-within:text-white/70" style={{ fontFamily: "var(--font-body)" }}>Category</label>
               <select 
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 className={`w-full bg-transparent border-b pb-4 text-xl text-white focus:outline-none transition-colors appearance-none ${isEditing ? 'border-border focus:border-brand-porcelain cursor-pointer' : 'border-transparent cursor-default pointer-events-none'}`}
-                style={{ fontFamily: "'Inter', sans-serif" }}
+                style={{ fontFamily: "var(--font-body)" }}
                 disabled={!isEditing}
               >
                 <option value="food" className="bg-brand-black text-white">Food & Drinks</option>
@@ -239,12 +239,12 @@ export const EditExpensePage = () => {
           </div>
 
           <div className="group mt-4">
-            <label className="block text-xs font-medium text-white/40 uppercase tracking-widest mb-3 transition-colors group-focus-within:text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>Who Paid?</label>
+            <label className="block text-xs font-medium text-white/40 uppercase tracking-widest mb-3 transition-colors group-focus-within:text-white/70" style={{ fontFamily: "var(--font-body)" }}>Who Paid?</label>
             <select 
               value={paidBy}
               onChange={(e) => setPaidBy(e.target.value)}
               className={`w-full bg-transparent border-b pb-4 text-xl text-white focus:outline-none transition-colors appearance-none ${isEditing ? 'border-border focus:border-brand-porcelain cursor-pointer' : 'border-transparent cursor-default pointer-events-none'}`}
-              style={{ fontFamily: "'Inter', sans-serif" }}
+              style={{ fontFamily: "var(--font-body)" }}
               disabled={!isEditing}
             >
               <option value="You" className="bg-brand-black text-white">You</option>
@@ -262,7 +262,7 @@ export const EditExpensePage = () => {
           </div>
 
           <div className="group mt-4">
-            <label className="block text-xs font-medium text-white/40 uppercase tracking-widest mb-4 transition-colors group-focus-within:text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>Participants</label>
+            <label className="block text-xs font-medium text-white/40 uppercase tracking-widest mb-4 transition-colors group-focus-within:text-white/70" style={{ fontFamily: "var(--font-body)" }}>Participants</label>
             <div className="flex flex-col gap-3">
               {['You', ...availableFriends].map(person => {
                 const isSelected = splitWith.includes(person);
@@ -330,7 +330,7 @@ export const EditExpensePage = () => {
                 type="submit"
                 disabled={!isValidForm()}
                 className="bg-brand-porcelain text-brand-black px-10 py-4 rounded-full text-sm font-medium hover:scale-[1.02] transition-transform shadow-xl disabled:opacity-50 disabled:hover:scale-100 flex items-center gap-2"
-                style={{ fontFamily: "'Inter', sans-serif" }}
+                style={{ fontFamily: "var(--font-body)" }}
               >
                 Save Changes
               </button>
@@ -342,7 +342,7 @@ export const EditExpensePage = () => {
                   setIsEditing(true);
                 }}
                 className="bg-brand-graphite/40 border border-border text-white px-10 py-4 rounded-full text-sm font-medium hover:bg-brand-graphite/80 transition-colors flex items-center gap-2"
-                style={{ fontFamily: "'Inter', sans-serif" }}
+                style={{ fontFamily: "var(--font-body)" }}
               >
                 <Edit2 size={16} />
                 Edit Expense
