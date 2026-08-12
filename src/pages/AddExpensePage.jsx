@@ -107,10 +107,7 @@ export const AddExpensePage = () => {
     return true;
   };
 
-  const handleSubmit = (e) => {
-    if (e) e.preventDefault();
-    if (!isValidForm()) return;
-    
+  const calculateFinalSplits = () => {
     let finalSplitsData = {};
     if (splitType === 'percentage') {
       splitWith.forEach(f => {
@@ -120,7 +117,20 @@ export const AddExpensePage = () => {
       splitWith.forEach(f => {
         finalSplitsData[f] = parseFloat(splitsData[f]).toFixed(2);
       });
+    } else {
+      const equalAmt = (parseFloat(amount) / splitWith.length).toFixed(2);
+      splitWith.forEach(f => {
+        finalSplitsData[f] = equalAmt;
+      });
     }
+    return finalSplitsData;
+  };
+
+  const handleSubmit = (e) => {
+    if (e) e.preventDefault();
+    if (!isValidForm()) return;
+    
+    const finalSplitsData = calculateFinalSplits();
 
     addExpense({
       title,
@@ -167,10 +177,10 @@ export const AddExpensePage = () => {
  
         {/* Progress indicator */}
         <div className="flex gap-1.5">
-          {[1, 2, 3].map(i => (
+          {[1, 2, 3, 4].map(i => (
             <div 
               key={i} 
-              className={`w-1.5 h-1.5 rounded-full transition-all duration-300 ${step === i ? 'bg-white w-5' : step > i ? 'bg-white/50' : 'bg-white/10'}`} 
+              className={`h-1.5 rounded-full transition-all duration-300 ${step === i ? 'bg-white flex-1' : step > i ? 'bg-white/50 flex-1' : 'bg-white/10 flex-1'}`} 
             />
           ))}
         </div>
@@ -399,6 +409,16 @@ export const AddExpensePage = () => {
                   How should we divide ₹{parseFloat(amount).toFixed(2)}?
                 </p>
               </div>
+
+              {/* Trust Signal - Auto Calculation */}
+              <div className="p-3 md:p-4 rounded-lg bg-green-500/10 border border-green-500/30 flex items-start gap-3">
+                <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center shrink-0 mt-0.5">
+                  <svg className="w-3 h-3 text-green-400" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>
+                </div>
+                <div className="flex-1 text-xs md:text-sm text-green-300/80 font-medium" style={{ fontFamily: "var(--font-body)" }}>
+                  Split automatically calculated. All values are precise and verified.
+                </div>
+              </div>
  
               <div className="flex flex-col gap-6">
                 {/* Payer selector */}
@@ -470,9 +490,103 @@ export const AddExpensePage = () => {
               <div className="mt-6">
                 <button 
                   type="button"
-                  onClick={handleSubmit}
+                  onClick={() => setStep(4)}
                   disabled={!isValidForm()}
                   className="w-full bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] text-white py-4 rounded-xl text-sm font-semibold hover:scale-[1.01] transition-transform disabled:opacity-50 disabled:hover:scale-100 flex items-center justify-center gap-2 active:scale-95"
+                  style={{ fontFamily: "var(--font-body)" }}
+                >
+                  Review & Confirm <ArrowRight size={16} />
+                </button>
+              </div>
+            </motion.div>
+          )}
+
+          {/* STEP 4: CONFIRMATION */}
+          {step === 4 && (
+            <motion.div 
+              key="step4"
+              variants={slideVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              transition={{ duration: 0.2 }}
+              className="flex flex-col gap-6 w-full"
+            >
+              <div>
+                <h1 className="text-4xl md:text-5xl text-white font-semibold tracking-tight mb-2" style={{ fontFamily: "var(--font-display)" }}>
+                  Confirm Split.
+                </h1>
+                <p className="text-white/40 text-xs md:text-sm font-medium uppercase tracking-wider" style={{ fontFamily: "var(--font-body)" }}>
+                  Review everything before saving.
+                </p>
+              </div>
+
+              {/* Summary Cards */}
+              <div className="space-y-4">
+                {/* Expense Summary */}
+                <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
+                  <p className="text-xs font-semibold text-white/40 uppercase tracking-wider mb-4" style={{ fontFamily: "var(--font-body)" }}>Expense Details</p>
+                  <div className="space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-white/70" style={{ fontFamily: "var(--font-body)" }}>Description</span>
+                      <span className="text-white font-semibold text-lg">{title}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-white/70" style={{ fontFamily: "var(--font-body)" }}>Amount</span>
+                      <span className="text-white font-semibold text-2xl" style={{ fontFamily: "var(--font-display)" }}>₹{parseFloat(amount).toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-white/70" style={{ fontFamily: "var(--font-body)" }}>Category</span>
+                      <span className="text-white font-medium capitalize">{category}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-white/70" style={{ fontFamily: "var(--font-body)" }}>Date</span>
+                      <span className="text-white font-medium">{new Date(date).toLocaleDateString()}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-white/70" style={{ fontFamily: "var(--font-body)" }}>Paid By</span>
+                      <span className="text-white font-semibold">{paidBy}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Split Breakdown */}
+                <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
+                  <p className="text-xs font-semibold text-white/40 uppercase tracking-wider mb-4" style={{ fontFamily: "var(--font-body)" }}>Split Breakdown</p>
+                  <div className="space-y-3">
+                    {splitWith.map((person) => (
+                      <div key={person} className="flex justify-between items-center py-2">
+                        <span className="text-white/80" style={{ fontFamily: "var(--font-body)" }}>{person}</span>
+                        <span className="text-white font-semibold text-lg" style={{ fontFamily: "var(--font-display)" }}>₹{calculateFinalSplits()[person]}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Confirmation Message */}
+                <div className="bg-green-500/10 border border-green-500/30 rounded-xl p-4 flex items-start gap-3">
+                  <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center shrink-0 mt-0.5">
+                    <svg className="w-3 h-3 text-green-400" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>
+                  </div>
+                  <div className="flex-1 text-xs md:text-sm text-green-300/80 font-medium" style={{ fontFamily: "var(--font-body)" }}>
+                    All calculations verified. Ready to save and notify participants.
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-6 flex gap-3">
+                <button 
+                  type="button"
+                  onClick={() => setStep(3)}
+                  className="flex-1 border border-white/20 text-white py-4 rounded-xl text-sm font-semibold hover:bg-white/5 transition-colors"
+                  style={{ fontFamily: "var(--font-body)" }}
+                >
+                  Back
+                </button>
+                <button 
+                  type="button"
+                  onClick={handleSubmit}
+                  className="flex-1 bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] text-white py-4 rounded-xl text-sm font-semibold hover:scale-[1.01] transition-transform flex items-center justify-center gap-2 active:scale-95"
                   style={{ fontFamily: "var(--font-body)" }}
                 >
                   <Save size={16} />

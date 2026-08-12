@@ -8,17 +8,17 @@ export const BottomNav = () => {
   const { profile, user } = useAuth();
 
   const getLinkClass = (isActive) => {
-    return `flex flex-col items-center justify-center transition-all duration-150 ${
+    return `flex flex-col items-center justify-center gap-1 transition-all duration-150 px-2 py-1.5 ${
       isActive 
-        ? 'text-[var(--color-accent)] bg-[var(--color-accent-muted)] rounded-xl px-4 py-2 scale-[1.05]' 
-        : 'text-[var(--color-text-muted)] hover:text-white/80 p-2'
+        ? 'text-brand-porcelain' 
+        : 'text-white/50 hover:text-white/80'
     }`;
   };
 
   return (
-    <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 px-4 pb-6 pt-2 pointer-events-none">
+    <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 px-4 pb-5 pt-2 pointer-events-none">
       <div
-        className="pointer-events-auto max-w-sm mx-auto flex items-center justify-between px-6 h-[64px] rounded-full"
+        className="pointer-events-auto max-w-lg mx-auto flex items-center justify-between px-4 h-auto py-3 rounded-2xl"
         style={{
           backdropFilter: 'blur(24px) saturate(180%) brightness(0.8)',
           WebkitBackdropFilter: 'blur(24px) saturate(180%) brightness(0.8)',
@@ -32,7 +32,8 @@ export const BottomNav = () => {
           to="/dashboard" 
           className={({ isActive }) => getLinkClass(isActive)}
         >
-          <Home size={22} strokeWidth={2} />
+          <Home size={20} strokeWidth={2} />
+          <span className="text-[9px] font-medium tracking-widest uppercase" style={{ fontFamily: "'Inter', sans-serif" }}>Home</span>
         </NavLink>
 
         {/* Friends */}
@@ -40,15 +41,18 @@ export const BottomNav = () => {
           to="/friends" 
           className={({ isActive }) => getLinkClass(isActive)}
         >
-          <Users size={22} strokeWidth={2} />
+          <Users size={20} strokeWidth={2} />
+          <span className="text-[9px] font-medium tracking-widest uppercase" style={{ fontFamily: "'Inter', sans-serif" }}>Friends</span>
         </NavLink>
 
         {/* Add Expense FAB */}
         <button
           onClick={() => navigate('/add-expense')}
-          className="tour-add-expense flex items-center justify-center w-12 h-12 bg-[var(--color-accent)] text-white rounded-full hover:scale-105 active:scale-95 transition-transform shadow-[var(--shadow-float)] mx-2 shrink-0"
+          className="tour-add-expense flex flex-col items-center justify-center gap-1 -mt-1 w-14 h-14 bg-brand-porcelain text-brand-black rounded-full hover:scale-105 active:scale-95 transition-transform shadow-lg shrink-0 font-medium text-[9px] tracking-widest uppercase"
+          style={{ fontFamily: "'Inter', sans-serif" }}
         >
-          <Plus size={24} strokeWidth={2.5} />
+          <Plus size={20} strokeWidth={2.5} />
+          <span>Add</span>
         </button>
 
         {/* Groups */}
@@ -56,12 +60,13 @@ export const BottomNav = () => {
           to="/groups" 
           className={({ isActive }) => getLinkClass(isActive)}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/>
             <path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>
             <path d="M8 21v-5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v5"/>
             <path d="M8 10h8"/><path d="M8 14h8"/>
           </svg>
+          <span className="text-[9px] font-medium tracking-widest uppercase" style={{ fontFamily: "'Inter', sans-serif" }}>Groups</span>
         </NavLink>
 
         {/* History */}
@@ -69,7 +74,8 @@ export const BottomNav = () => {
           to="/history" 
           className={({ isActive }) => getLinkClass(isActive)}
         >
-          <Clock size={22} strokeWidth={2} />
+          <Clock size={20} strokeWidth={2} />
+          <span className="text-[9px] font-medium tracking-widest uppercase" style={{ fontFamily: "'Inter', sans-serif" }}>History</span>
         </NavLink>
       </div>
     </div>

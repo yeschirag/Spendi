@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useFriends } from '../context/FriendContext';
 import { useAppContext } from '../context/AppContext';
-import { ArrowLeft, Receipt } from 'lucide-react';
+import { ArrowLeft, Receipt, CheckCircle, AlertCircle } from 'lucide-react';
 import { CategoryIcon } from '../utils/icons';
 
 export const FriendDetailsPage = () => {
@@ -70,18 +70,48 @@ export const FriendDetailsPage = () => {
           </div>
         </div>
 
-        <div className="p-6 rounded-3xl bg-brand-graphite/20 border border-border flex-shrink-0 w-full md:w-auto text-center md:text-right">
-          <p className="text-xs text-white/40 uppercase tracking-widest font-medium mb-2">Net Balance</p>
+        <div className="p-6 md:p-8 rounded-3xl bg-brand-graphite/20 border border-border flex-shrink-0 w-full md:w-auto text-center md:text-right">
+          <p className="text-xs text-white/40 uppercase tracking-widest font-medium mb-2">Settlement Status</p>
           {isSettled ? (
-            <p className="text-2xl text-white/50 font-normal" style={{ fontFamily: "'Instrument Serif', serif" }}>Settled Up</p>
+            <div className="flex flex-col items-center md:items-end gap-3">
+              <div className="flex items-center gap-2">
+                <CheckCircle size={20} className="text-green-400" />
+                <p className="text-xl text-green-400 font-semibold" style={{ fontFamily: "'Inter', sans-serif" }}>All Settled</p>
+              </div>
+              <p className="text-sm text-white/50 font-light">No outstanding balance</p>
+            </div>
           ) : youOwe > 0 ? (
-            <p className="text-3xl text-brand-cinnabar font-semibold tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>
-              You owe ₹{youOwe.toFixed(2)}
-            </p>
+            <div className="flex flex-col items-center md:items-end gap-3">
+              <p className="text-3xl text-red-400 font-semibold tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>
+                ₹{youOwe.toFixed(2)}
+              </p>
+              <div className="flex items-center gap-2 text-white/60">
+                <AlertCircle size={16} />
+                <span className="text-xs font-medium uppercase tracking-wider">You owe</span>
+              </div>
+              <button 
+                onClick={() => navigate('/add-expense')}
+                className="mt-2 px-4 py-2 bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-red-300 hover:text-red-200 rounded-lg text-xs font-semibold transition-colors"
+              >
+                Settle Now
+              </button>
+            </div>
           ) : (
-            <p className="text-3xl text-brand-porcelain font-semibold tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>
-              Owes you ₹{owesYou.toFixed(2)}
-            </p>
+            <div className="flex flex-col items-center md:items-end gap-3">
+              <p className="text-3xl text-green-400 font-semibold tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>
+                ₹{owesYou.toFixed(2)}
+              </p>
+              <div className="flex items-center gap-2 text-white/60">
+                <AlertCircle size={16} />
+                <span className="text-xs font-medium uppercase tracking-wider">They owe</span>
+              </div>
+              <button 
+                onClick={() => navigate('/add-expense')}
+                className="mt-2 px-4 py-2 bg-green-500/20 hover:bg-green-500/30 border border-green-500/40 text-green-300 hover:text-green-200 rounded-lg text-xs font-semibold transition-colors"
+              >
+                Request Payment
+              </button>
+            </div>
           )}
         </div>
       </div>

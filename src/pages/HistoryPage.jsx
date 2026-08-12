@@ -3,6 +3,7 @@ import { useAppContext } from '../context/AppContext';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Receipt, Search, SlidersHorizontal } from 'lucide-react';
 import { CategoryIcon } from '../utils/icons';
+import { EmptyState } from '../components/shared/EmptyState';
 
 export const HistoryPage = () => {
   const { expenses } = useAppContext();
@@ -118,20 +119,17 @@ export const HistoryPage = () => {
         
         <div className="relative z-10 flex flex-col gap-2">
           {filteredAndSortedExpenses.length === 0 ? (
-            <div className="text-center py-20">
-              <Receipt size={48} className="mx-auto text-white/20 mb-6" />
-              <p className="text-white/40 mb-8 text-lg font-light tracking-wide" style={{ fontFamily: "'Inter', sans-serif" }}>
-                {expenses.length === 0 ? "No expenses recorded yet in the ledger." : "No expenses match your search."}
-              </p>
-              {expenses.length === 0 && (
-                <button 
-                  className="bg-brand-porcelain text-brand-black px-8 py-3 rounded-full text-sm font-medium hover:scale-[1.02] transition-transform shadow-xl"
-                  onClick={() => navigate('/add-expense')}
-                >
-                  Log your first expense
-                </button>
-              )}
-            </div>
+            <EmptyState
+              icon={Receipt}
+              headline={expenses.length === 0 ? "Start Logging Expenses" : "No Matching Results"}
+              message={expenses.length === 0 
+                ? "Track all your shared and personal expenses in one place. Every transaction is recorded and searchable."
+                : "Try adjusting your search filters or category selection."}
+              primaryCTA={expenses.length === 0 ? "Log First Expense" : "Clear Filters"}
+              primaryAction={() => expenses.length === 0 ? navigate('/add-expense') : (setSearchQuery(''), setFilterCategory('all'), setSortOrder('date-desc'))}
+              secondaryCTA="Back to Dashboard"
+              secondaryAction={() => navigate('/dashboard')}
+            />
           ) : (
             filteredAndSortedExpenses.map((expense) => (
               <div key={expense.id} onClick={() => navigate(`/edit-expense/${expense.id}`)} className="relative group flex flex-col md:flex-row md:items-center justify-between p-4 md:p-6 mb-4 rounded-3xl bg-brand-graphite/25 border border-border/40 hover:border-border hover:bg-brand-graphite/45 transition-all duration-300 cursor-pointer shadow-lg w-full max-w-full overflow-hidden">

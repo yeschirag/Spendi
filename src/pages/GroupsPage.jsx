@@ -3,6 +3,7 @@ import { useAppContext } from '../context/AppContext';
 import { Plus, Users, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { CreateGroupModal } from '../components/modals/CreateGroupModal';
+import { EmptyState } from '../components/shared/EmptyState';
 
 export const GroupsPage = () => {
   const { groups } = useAppContext();
@@ -56,20 +57,16 @@ export const GroupsPage = () => {
         ))}
 
         {groups.length === 0 && (
-          <div className="col-span-full py-20 flex flex-col items-center justify-center text-center border border-dashed border-border rounded-[2rem]">
-            <div className="w-20 h-20 rounded-full bg-brand-graphite/30 flex items-center justify-center mb-6 text-white/30">
-              <Users size={32} />
-            </div>
-            <h3 className="text-3xl text-white mb-4" style={{ fontFamily: "'Instrument Serif', serif" }}>No Groups Yet</h3>
-            <p className="text-white/50 max-w-md mx-auto mb-8 font-light" style={{ fontFamily: "'Inter', sans-serif" }}>
-              Create a group to track shared expenses for trips, apartments, or events.
-            </p>
-            <button 
-              onClick={() => setShowCreateModal(true)}
-              className="px-8 py-3 rounded-full bg-brand-graphite/30 hover:bg-brand-graphite/50 border border-border text-white transition-all text-sm"
-            >
-              Start a Group
-            </button>
+          <div className="col-span-full">
+            <EmptyState
+              icon={Users}
+              headline="Create Your First Group"
+              message="Organize shared expenses for trips, apartments, events, and more. Create a group and invite friends to start splitting."
+              primaryCTA="New Group"
+              primaryAction={() => setShowCreateModal(true)}
+              secondaryCTA="Back to Home"
+              secondaryAction={() => navigate('/dashboard')}
+            />
           </div>
         )}
       </div>

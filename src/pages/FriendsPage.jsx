@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Search, UserPlus, Check, X, Trash2, Clock } from 'lucide-react';
+import { ArrowLeft, Search, UserPlus, Check, X, Trash2, Clock, Users } from 'lucide-react';
 import { useFriends } from '../context/FriendContext';
 import { useAppContext } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { searchUsers } from '../services/db';
+import { EmptyState } from '../components/shared/EmptyState';
 
 export const FriendsPage = () => {
   const navigate = useNavigate();
@@ -125,11 +126,15 @@ export const FriendsPage = () => {
             {loading ? (
               <p className="text-white/50">Loading...</p>
             ) : friends.length === 0 ? (
-              <div className="p-12 border border-border/45 rounded-3xl text-center text-white/30 font-light flex flex-col items-center gap-4">
-                <Search size={32} className="opacity-50" />
-                <p>You haven't added any friends yet.</p>
-                <button onClick={() => setActiveTab('add')} className="mt-2 text-white/70 hover:text-white underline underline-offset-4">Find friends</button>
-              </div>
+              <EmptyState
+                icon={Users}
+                headline="Add Your First Friend"
+                message="Start tracking shared expenses with friends. Search for their email or name to get connected."
+                primaryCTA="Search Friends"
+                primaryAction={() => setActiveTab('add')}
+                secondaryCTA="Learn More"
+                secondaryAction={() => navigate('/dashboard')}
+              />
             ) : (
               friends.map(friend => {
                 const friendName = friend.display_name || friend.full_name;

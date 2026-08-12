@@ -147,37 +147,89 @@ export const Dashboard = () => {
             </motion.h1>
           </AnimatePresence>
         </div>
-        <p className="text-white/50 mt-[3rem] sm:mt-[4.5rem] md:mt-[6rem] text-sm md:text-lg font-light tracking-wide" style={{ fontFamily: "'Inter', sans-serif" }}>Here is your financial state.</p>
+        <p className="text-white/70 mt-[3rem] sm:mt-[4.5rem] md:mt-[6rem] text-sm md:text-lg font-light tracking-wide" style={{ fontFamily: "'Inter', sans-serif" }}>Here is your financial state.</p>
       </div>
 
-      {/* Stats */}
-      <div className="tour-balances grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-8">
-        <StatCard
-          color="blue"
-          title="Personal Expenses"
-          value={`₹${personalExpenses.toFixed(0)}`}
-          change="this month"
-          isPositive={false}
-          icon={<Wallet size={24} />}
-        />
-        <StatCard
-          color="red"
-          title="You Owe"
-          value={`₹${youOwe.toFixed(0)}`}
-          icon={<TrendingDown size={24} />}
-        />
-        <StatCard
-          color="green"
-          title="Others Owe You"
-          value={`₹${othersOwe.toFixed(0)}`}
-          icon={<TrendingUp size={24} />}
-        />
-        <StatCard
-          color="purple"
-          title="Friends"
-          value={friends.length}
-          icon={<Users size={24} />}
-        />
+      {/* Primary Balance Summary - Net Position */}
+      <div className="tour-balances mb-2 md:mb-4">
+        <div className="glass-card p-6 md:p-10 border-2 border-brand-porcelain/20 hover:border-brand-porcelain/40 transition-colors">
+          <div className="flex items-start justify-between mb-6">
+            <div>
+              <p className="text-white/50 text-xs md:text-sm font-medium tracking-wide uppercase mb-3" style={{ fontFamily: "'Inter', sans-serif" }}>Net Balance</p>
+              <h2 className="text-5xl md:text-7xl text-white font-normal tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>
+                {othersOwe >= youOwe ? '₹' : '-₹'}{Math.abs(othersOwe - youOwe).toFixed(0)}
+              </h2>
+            </div>
+            <div className="text-right">
+              <p className="text-[10px] md:text-xs text-white/40 tracking-wide uppercase mb-2" style={{ fontFamily: "'Inter', sans-serif" }}>Last synced now</p>
+              <div className="w-2 h-2 md:w-3 md:h-3 bg-green-400 rounded-full mx-auto"></div>
+            </div>
+          </div>
+          <div className="flex items-center justify-between">
+            <p className="text-white/60 text-sm md:text-base font-light" style={{ fontFamily: "'Inter', sans-serif" }}>
+              {othersOwe > youOwe 
+                ? `You are owed ₹${(othersOwe - youOwe).toFixed(0)} overall.`
+                : youOwe > othersOwe
+                ? `You owe ₹${(youOwe - othersOwe).toFixed(0)} overall.`
+                : 'All settled up!'}
+            </p>
+            <p className="text-[10px] md:text-xs text-white/40 font-medium tracking-widest uppercase shrink-0 ml-4" style={{ fontFamily: "'Inter', sans-serif" }}>Private & Secure</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Supporting KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-6 mb-4 md:mb-8">
+        <div className="glass-card p-4 md:p-6 border border-border/30">
+          <p className="text-white/70 text-xs md:text-xs font-medium tracking-wide uppercase mb-3" style={{ fontFamily: "'Inter', sans-serif" }}>You Owe</p>
+          <p className="text-2xl md:text-4xl text-red-400 font-normal tracking-tight mb-1" style={{ fontFamily: "'Instrument Serif', serif" }}>₹{youOwe.toFixed(0)}</p>
+          <p className="text-[10px] text-white/60 font-light" style={{ fontFamily: "'Inter', sans-serif" }}>to {youOweList.length} people</p>
+        </div>
+
+        <div className="glass-card p-4 md:p-6 border border-border/30">
+          <p className="text-white/70 text-xs md:text-xs font-medium tracking-wide uppercase mb-3" style={{ fontFamily: "'Inter', sans-serif" }}>Owed to You</p>
+          <p className="text-2xl md:text-4xl text-green-400 font-normal tracking-tight mb-1" style={{ fontFamily: "'Instrument Serif', serif" }}>₹{othersOwe.toFixed(0)}</p>
+          <p className="text-[10px] text-white/60 font-light" style={{ fontFamily: "'Inter', sans-serif" }}>from {owesYouList.length} people</p>
+        </div>
+
+        <div className="glass-card p-4 md:p-6 border border-border/30">
+          <p className="text-white/70 text-xs md:text-xs font-medium tracking-wide uppercase mb-3" style={{ fontFamily: "'Inter', sans-serif" }}>This Month</p>
+          <p className="text-2xl md:text-4xl text-white font-normal tracking-tight mb-1" style={{ fontFamily: "'Instrument Serif', serif" }}>₹{personalExpenses.toFixed(0)}</p>
+          <p className="text-[10px] text-white/60 font-light" style={{ fontFamily: "'Inter', sans-serif" }}>Personal spend</p>
+        </div>
+
+        <div className="glass-card p-4 md:p-6 border border-border/30">
+          <p className="text-white/70 text-xs md:text-xs font-medium tracking-wide uppercase mb-3" style={{ fontFamily: "'Inter', sans-serif" }}>Friends</p>
+          <p className="text-2xl md:text-4xl text-white font-normal tracking-tight mb-1" style={{ fontFamily: "'Instrument Serif', serif" }}>{friends.length}</p>
+          <p className="text-[10px] text-white/60 font-light" style={{ fontFamily: "'Inter', sans-serif" }}>in your network</p>
+        </div>
+      </div>
+
+      {/* Action Row - Primary CTAs */}
+      <div className="flex flex-col sm:flex-row gap-3 md:gap-4 mb-8 md:mb-12">
+        <button
+          onClick={() => navigate('/add-expense')}
+          className="flex-1 py-3 md:py-4 px-6 bg-brand-porcelain text-brand-black font-medium rounded-lg hover:bg-white transition-colors text-center text-sm md:text-base uppercase tracking-wide"
+          style={{ fontFamily: "'Inter', sans-serif" }}
+        >
+          + Add Expense
+        </button>
+        {youOweList.length > 0 && (
+          <button
+            onClick={() => navigate('/friends')}
+            className="flex-1 py-3 md:py-4 px-6 border border-brand-porcelain/40 text-brand-porcelain hover:border-brand-porcelain/80 hover:bg-brand-porcelain/5 font-medium rounded-lg transition-colors text-center text-sm md:text-base uppercase tracking-wide"
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
+            Settle Balances
+          </button>
+        )}
+        <button
+          onClick={() => navigate('/friends')}
+          className="flex-1 py-3 md:py-4 px-6 border border-white/20 text-white hover:border-white/40 hover:bg-white/5 font-medium rounded-lg transition-colors text-center text-sm md:text-base uppercase tracking-wide"
+          style={{ fontFamily: "'Inter', sans-serif" }}
+        >
+          Manage Friends
+        </button>
       </div>
 
       {/* Dashboard Insights */}
@@ -231,15 +283,15 @@ export const Dashboard = () => {
                 <>
                   {owesYouList.map((item) => (
                     <div key={`owes-${item.name}`} className="flex items-center justify-between py-4 border-b border-border/40 group cursor-pointer" onClick={() => navigate('/friends')}>
-                      <span className="font-medium text-brand-porcelain group-hover:text-white transition-colors" style={{ fontFamily: "'Inter', sans-serif" }}>
+                      <span className="font-medium text-white/90 group-hover:text-white transition-colors" style={{ fontFamily: "'Inter', sans-serif" }}>
                         {item.name} owes you
                       </span>
-                      <span className="text-2xl text-white font-normal" style={{ fontFamily: "'Instrument Serif', serif" }}>₹{item.amount.toFixed(2)}</span>
+                      <span className="text-2xl text-green-400 font-normal" style={{ fontFamily: "'Instrument Serif', serif" }}>₹{item.amount.toFixed(2)}</span>
                     </div>
                   ))}
                   {youOweList.map((item) => (
                     <div key={`owe-${item.name}`} className="flex items-center justify-between py-4 border-b border-border/40 group cursor-pointer" onClick={() => navigate('/friends')}>
-                      <span className="font-medium text-brand-cinnabar group-hover:text-[#ff4e4c] transition-colors" style={{ fontFamily: "'Inter', sans-serif" }}>
+                      <span className="font-medium text-red-400/90 group-hover:text-red-300 transition-colors" style={{ fontFamily: "'Inter', sans-serif" }}>
                         You owe {item.name}
                       </span>
                       <span className="text-2xl text-white font-normal" style={{ fontFamily: "'Instrument Serif', serif" }}>₹{item.amount.toFixed(2)}</span>
