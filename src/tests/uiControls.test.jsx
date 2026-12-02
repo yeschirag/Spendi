@@ -1,0 +1,279 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
+
+vi.mock('react-chartjs-2', () => ({
+  Bar: ({ data }) => (
+    <div data-testid="spending-chart">{data.labels.join(', ')}</div>
+  ),
+}));
+
+const mockAddExpense = vi.fn().mockResolvedValue({});
+const mockEditExpense = vi.fn().mockResolvedValue({});
+const mockRemoveExpense = vi.fn().mockResolvedValue({});
+const mockRefreshData = vi.fn().mockResolvedValue({});
+const mockUpdateProfile = vi.fn().mockResolvedValue({ display_name: 'Chirag' });
+const mockRecordSettlement = vi.fn().mockResolvedValue({});
+
+const mockUser = {
+  id: 'user-1',
+  email: 'chirag@example.com',
+  user_metadata: { full_name: 'Chirag' },
+  app_metadata: { provider: 'google' },
+};
+
+const mockExpenses = [
+  {
+    id: 'exp-1',
+    title: 'Team Lunch',
+    amount: 1200,
+    date: new Date().toISOString().split('T')[0],
+    category: 'food',
+    paidBy: 'You',
+    splitWith: ['You', 'Aman'],
+    splitType: 'equal',
+    splitsData: { You: 600, Aman: 600 },
+    group_id: 'grp-1',
+  },
+  {
+    id: 'exp-2',
+    title: 'Cab to Airport',
+    amount: 600,
+    date: new Date().toISOString().split('T')[0],
+    category: 'transport',
+    paidBy: 'Aman',
+    splitWith: ['You', 'Aman'],
+    splitType: 'equal',
+    splitsData: { You: 300, Aman: 300 },
+    group_id: null,
+  },
+];
+
+const mockGroups = [
+  {
+    id: 'grp-1',
+    name: 'Goa Trip',
+    description: 'Weekend getaway',
+    group_members: [
+      { user_id: 'user-1', role: 'admin', profiles: { display_name: 'Chirag' } },
+      { user_id: 'user-2', role: 'member', profiles: { display_name: 'Aman' } },
+    ],
+  },
+];
+
+const mockFriends = [
+  {
+    id: 'user-2',
+    friendshipId: 'fr-1',
+    full_name: 'Aman Sharma',
+    display_name: 'Aman',
+    email: 'aman@example.com',
+  },
+];
+
+vi.mock('../context/AppContext', () => ({
+  useAppContext: () => ({
+    user: mockUser,
+    friends: ['Aman'],
+    expenses: mockExpenses,
+    balances: {
+      youOwe: [],
+      owesYou: [{ userId: 'user-2', name: 'Aman', amount: 300 }],
+    },
+    categories: [
+      { id: 'cat-1', slug: 'food', name: 'Food & Drinks' },
+      { id: 'cat-2', slug: 'transport', name: 'Transport' },
+    ],
+    groups: mockGroups,
+    theme: 'light',
+    addExpense: mockAddExpense,
+    editExpense: mockEditExpense,
+    removeExpense: mockRemoveExpense,
+    refreshData: mockRefreshData,
+    loadingData: false,
+  }),
+}));
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({
+    user: mockUser,
+    profile: { full_name: 'Chirag', display_name: 'Chirag' },
+    logout: vi.fn(),
+    updateProfile: mockUpdateProfile,
+  }),
+}));
+
+vi.mock('../context/FriendContext', () => ({
+  useFriends: () => ({
+    friends: mockFriends,
+    incomingRequests: [{ id: 'req-1', requester: { full_name: 'Isha', email: 'isha@example.com' } }],
+    outgoingRequests: [],
+    loading: false,
+    sendRequest: vi.fn(),
+    acceptRequest: vi.fn(),
+    rejectRequest: vi.fn(),
+    removeFriend: vi.fn(),
+  }),
+}));
+
+vi.mock('../components/ui/toast-context', () => ({
+  useToast: () => ({
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+  }),
+}));
+
+vi.mock('../services/settlement', () => ({
+  recordSettlement: (...args) => mockRecordSettlement(...args),
+  getSettlementPlan: vi.fn().mockResolvedValue([]),
+}));
+
+import { Dashboard } from '../components/dashboard/Dashboard';
+import { Header } from '../components/layout/Header';
+import { Sidebar } from '../components/layout/Sidebar';
+import { AddExpensePage } from '../pages/AddExpensePage';
+import { EditExpensePage } from '../pages/EditExpensePage';
+import { FriendDetailsPage } from '../pages/FriendDetailsPage';
+import { ProfilePage } from '../pages/ProfilePage';
+
+const wrap = (ui, initialEntries = ['/']) =>
+  render(
+    <MotionConfig reducedMotion="always">
+      <MemoryRouter initialEntries={initialEntries}>{ui}</MemoryRouter>
+    </MotionConfig>
+  );
+
+describe('Revamped UI controls & interactive fixes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('Dashboard wires live search, ledger filter tabs, period select, and Scan OCR modal', () => {
+    wrap(<Dashboard />);
+
+    expect(screen.getByText('Team Lunch')).toBeInTheDocument();
+    expect(screen.getByText('Cab to Airport')).toBeInTheDocument();
+    expect(screen.getByTestId('spending-chart')).toHaveTextContent('Food, Transport');
+
+    // Filter to You paid
+    fireEvent.click(screen.getByRole('button', { name: 'You paid' }));
+    expect(screen.getByText('Team Lunch')).toBeInTheDocument();
+    expect(screen.queryByText('Cab to Airport')).not.toBeInTheDocument();
+
+    // Back to All + live search
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    fireEvent.change(screen.getByLabelText('Search expenses and groups'), { target: { value: 'Airport' } });
+    expect(screen.getByText('Cab to Airport')).toBeInTheDocument();
+    expect(screen.queryByText('Team Lunch')).not.toBeInTheDocument();
+
+    // Period select works
+    const periodSelect = screen.getByLabelText('Spending period');
+    fireEvent.change(periodSelect, { target: { value: 'all' } });
+    expect(periodSelect.value).toBe('all');
+
+    // Scan OCR quick action opens the ReceiptOCR modal
+    fireEvent.click(screen.getByRole('button', { name: 'Scan OCR' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Scan receipt');
+  });
+
+  it('Header renders interactive Notifications and Help popovers with no dead links', () => {
+    wrap(<Header onToggleMenu={vi.fn()} />, ['/dashboard']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    expect(screen.getByText('Activity alerts')).toBeInTheDocument();
+    expect(screen.getByText('1 friend request')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Help and shortcuts' }));
+    expect(screen.getByText('Quick tips')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Replay walkthrough' })).toBeInTheDocument();
+  });
+
+  it('Sidebar and ProfilePage exclude dark mode controls and ProfilePage saves display name', async () => {
+    wrap(<Sidebar isOpen onClose={vi.fn()} />);
+    expect(screen.queryByText(/dark mode|monsoon night|light paper/i)).not.toBeInTheDocument();
+
+    wrap(<ProfilePage />);
+    expect(screen.queryByText(/dark mode|monsoon night|paper light/i)).not.toBeInTheDocument();
+
+    const input = screen.getByLabelText('Display name');
+    fireEvent.change(input, { target: { value: 'Chirag Verma' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(mockUpdateProfile).toHaveBeenCalledWith({ display_name: 'Chirag Verma' });
+    });
+  });
+
+  it('AddExpensePage uses value="You" for Paid by, enables Group select, and submits clean split', async () => {
+    wrap(<AddExpensePage />);
+
+    const paidBySelect = screen.getByLabelText('Paid by');
+    expect(paidBySelect.value).toBe('You');
+
+    const groupSelect = screen.getByLabelText('Group');
+    expect(groupSelect).not.toBeDisabled();
+    fireEvent.change(groupSelect, { target: { value: 'grp-1' } });
+    expect(groupSelect.value).toBe('grp-1');
+
+    // Add Aman as participant from quick chips
+    fireEvent.click(screen.getByRole('button', { name: 'Aman' }));
+    fireEvent.change(screen.getByLabelText('Total amount'), { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Ferry tickets' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+
+    await waitFor(() => {
+      expect(mockAddExpense).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Ferry tickets',
+          amount: 500,
+          paidBy: 'You',
+          splitWith: ['You', 'Aman'],
+          groupId: 'grp-1',
+        })
+      );
+    });
+  });
+
+  it('EditExpensePage cancels edit mode cleanly without leaving page', () => {
+    wrap(
+      <Routes>
+        <Route path="/edit-expense/:id" element={<EditExpensePage />} />
+      </Routes>,
+      ['/edit-expense/exp-1']
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit expense' }));
+    expect(screen.getByText('Edit expense')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Modified Lunch' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.getByText('Expense details')).toBeInTheDocument();
+    expect(screen.getByLabelText('Description').value).toBe('Team Lunch');
+  });
+
+  it('FriendDetailsPage supports 1-on-1 settlement confirmation', async () => {
+    wrap(
+      <Routes>
+        <Route path="/friend/:id" element={<FriendDetailsPage />} />
+      </Routes>,
+      ['/friend/user-2']
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as received' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Record settlement?');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => {
+      expect(mockRecordSettlement).toHaveBeenCalledWith({
+        groupId: null,
+        payerId: 'user-2',
+        payeeId: 'user-1',
+        amount: 300,
+      });
+    });
+  });
+});

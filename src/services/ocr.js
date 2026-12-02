@@ -17,11 +17,11 @@ const OCR_CONFIG = {
 };
 
 const AMOUNT_PATTERNS = [
-  /total[\s:]+[\$₹€£]?\s*(\d+\.?\d*)/gi,
-  /amount[\s:]+[\$₹€£]?\s*(\d+\.?\d*)/gi,
-  /[\$₹€£]\s*(\d+\.?\d*)/g,
+  /total[\s:]+[$₹€£]?\s*(\d+\.?\d*)/gi,
+  /amount[\s:]+[$₹€£]?\s*(\d+\.?\d*)/gi,
+  /[$₹€£]\s*(\d+\.?\d*)/g,
   /(\d+\.?\d*)\s*(?:dollars?|rupees?|euros?|pounds?)/gi,
-  /total.*?[\$₹€£]?\s*(\d+\.?\d*)/gi
+  /total.*?[$₹€£]?\s*(\d+\.?\d*)/gi
 ];
 
 const DATE_PATTERNS = [
@@ -30,13 +30,65 @@ const DATE_PATTERNS = [
   /(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})[,]?\s+(\d{4})/gi
 ];
 
+// Keyword lists cover the modern merchant spectrum surfaced in
+// VaultBank/SerenMind-style receipts (Apple, Uber, Starbucks, Amazon, Netflix,
+// Airlines, Grocery, etc.). Lists are tuned to *contain* the brand string OR a
+// common synonym so receipts from any of these vendors get a confident category.
 const CATEGORY_KEYWORDS = {
-  'food': ['restaurant', 'cafe', 'coffee', 'pizza', 'burger', 'sandwich', 'food', 'dining', 'lunch', 'dinner', 'breakfast', 'grocery', 'supermarket', 'bakery'],
-  'transport': ['taxi', 'uber', 'lyft', 'fuel', 'gas', 'parking', 'bus', 'train', 'airline', 'flight', 'hotel', 'transport'],
-  'shopping': ['retail', 'store', 'shop', 'mall', 'clothing', 'apparel', 'amazon', 'boots', 'primark', 'h&m', 'shopping'],
-  'entertainment': ['cinema', 'movie', 'theatre', 'theater', 'concert', 'entertainment', 'game', 'spotify', 'netflix', 'ticket'],
-  'bills': ['electric', 'water', 'internet', 'phone', 'utility', 'bill', 'subscription', 'gym'],
-  'health': ['pharmacy', 'doctor', 'hospital', 'medical', 'health', 'dentist', 'clinic']
+  'food': [
+    'restaurant', 'cafe', 'coffee', 'pizza', 'burger', 'sandwich', 'food', 'dining',
+    'lunch', 'dinner', 'breakfast', 'grocery', 'supermarket', 'bakery', 'starbucks',
+    'mcdonald', 'subway', 'kfc', 'chipotle', 'panera', 'dominos', 'dunkin', 'tim hortons',
+    'whole foods', 'trader joe', 'safeway', 'kroger', 'publix', 'aldi', 'wegmans',
+    'applebee', 'cheesecake factory', 'chick-fil-a'
+  ],
+  'transport': [
+    'taxi', 'uber', 'lyft', 'ola', 'grab', 'bolt', 'via', 'cab', 'rideshare',
+    'fuel', 'gas', 'petrol', 'parking', 'toll', 'bus', 'train', 'metro', 'subway pass',
+    'airline', 'airlines', 'flight', 'airport', 'united', 'delta', 'american airlines',
+    'southwest', 'jetblue', 'british airways', 'lufthansa', 'emirates', 'qatar airways',
+    'hotel', 'marriott', 'hilton', 'hyatt', 'airbnb', 'booking.com', 'expedia'
+  ],
+  'shopping': [
+    'retail', 'store', 'shop', 'mall', 'clothing', 'apparel', 'amazon', 'target',
+    'walmart', 'costco', 'best buy', 'ikea', 'apple store', 'apple.com/bill', 'itunes',
+    'ebay', 'etsy', 'shein', 'boots', 'primark', 'h&m', 'zara', 'nike', 'adidas',
+    'uniqlo', 'macy', 'nordstrom'
+  ],
+  'entertainment': [
+    'cinema', 'movie', 'theatre', 'theater', 'concert', 'entertainment', 'game',
+    'spotify', 'netflix', 'hulu', 'disney+', 'disney plus', 'apple tv', 'apple music',
+    'youtube premium', 'prime video', 'hbo', 'max', 'ticket', 'amc', 'regal cinemas',
+    'steam', 'playstation', 'xbox', 'nintendo'
+  ],
+  'bills': [
+    'electric', 'electricity', 'water', 'internet', 'broadband', 'wifi', 'phone',
+    'mobile', 'cellular', 'utility', 'utilities', 'bill', 'subscription', 'gym',
+    'comcast', 'verizon', 'at&t', 't-mobile', 'spectrum', 'xfinity', 'pg&e', 'duke energy'
+  ],
+  'rent': [
+    'rent', 'lease', 'landlord', 'apartment', 'housing', 'mortgage', 'property management'
+  ],
+  'health': [
+    'pharmacy', 'cvs', 'walgreens', 'rite aid', 'doctor', 'hospital', 'medical',
+    'health', 'dentist', 'clinic', 'urgent care', 'blue cross', 'aetna', 'cigna',
+    'kaiser', 'labcorp', 'quest diagnostics'
+  ],
+  'education': [
+    'tuition', 'university', 'college', 'school', 'course', 'udemy', 'coursera',
+    'edx', 'duolingo', 'textbook', 'education', 'khan academy'
+  ],
+  'travel': [
+    'airline', 'airlines', 'flight', 'airport', 'tsa', 'boarding pass', 'hotel',
+    'marriott', 'hilton', 'hyatt', 'airbnb', 'booking.com', 'expedia', 'kayak',
+    'rental car', 'hertz', 'avis', 'enterprise', 'cruise', 'passport', 'visa fee'
+  ],
+  'subscriptions': [
+    'subscription', 'recurring', 'monthly plan', 'annual plan', 'apple.com/bill',
+    'icloud', 'google one', 'dropbox', 'github', 'figma', 'notion', 'slack',
+    'adobe', 'microsoft 365', 'office 365', 'linkedin premium', 'tinder', 'bumble',
+    'patreon', 'onlyfans', 'substack'
+  ]
 };
 
 // ====================================================
@@ -66,7 +118,7 @@ export const extractTextFromImage = async (image, onProgress = null) => {
     });
   } catch (error) {
     console.error('Error extracting text from image:', error);
-    throw new Error(`OCR failed: ${error.message}`);
+    throw new Error(`OCR failed: ${error.message}`, { cause: error });
   }
 };
 
@@ -75,7 +127,7 @@ export const extractTextFromImage = async (image, onProgress = null) => {
  * @param {string} text - OCR text
  * @returns {Object|null} Extracted amount and confidence
  */
-const extractAmount = (text) => {
+export const extractAmount = (text) => {
   for (const pattern of AMOUNT_PATTERNS) {
     const match = text.match(pattern);
     if (match) {
@@ -101,7 +153,7 @@ const extractAmount = (text) => {
  * @param {string} text - OCR text
  * @returns {string|null} ISO date string (YYYY-MM-DD)
  */
-const extractDate = (text) => {
+export const extractDate = (text) => {
   for (const pattern of DATE_PATTERNS) {
     const match = text.match(pattern);
     if (match) {
@@ -112,7 +164,7 @@ const extractDate = (text) => {
         if (!isNaN(date.getTime())) {
           return date.toISOString().split('T')[0];
         }
-      } catch (e) {
+      } catch {
         continue;
       }
     }
@@ -126,7 +178,7 @@ const extractDate = (text) => {
  * @param {string} text - OCR text
  * @returns {string|null} Merchant name
  */
-const extractMerchant = (text) => {
+export const extractMerchant = (text) => {
   const lines = text.split('\n');
   
   // First non-empty line is often the merchant name
@@ -141,27 +193,6 @@ const extractMerchant = (text) => {
   }
   
   return 'Expense from Receipt';
-};
-
-/**
- * Categorize expense based on keywords found in text
- * @param {string} text - OCR text
- * @returns {Object} Category and confidence
- */
-const categorizeExpense = (text) => {
-  const lowerText = text.toLowerCase();
-  let bestMatch = { category: 'other', confidence: 0 };
-  
-  for (const [category, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
-    const matches = keywords.filter(keyword => lowerText.includes(keyword)).length;
-    const confidence = matches / keywords.length;
-    
-    if (confidence > bestMatch.confidence) {
-      bestMatch = { category, confidence };
-    }
-  }
-  
-  return bestMatch;
 };
 
 /**
@@ -219,6 +250,27 @@ export const processReceiptImage = async (image, onProgress = null) => {
       rawText: null
     };
   }
+};
+
+/**
+ * Categorize expense based on keywords found in text
+ * @param {string} text - OCR text
+ * @returns {Object} Category and confidence
+ */
+export const categorizeExpense = (text) => {
+  const lowerText = text.toLowerCase();
+  let bestMatch = { category: 'other', confidence: 0 };
+
+  for (const [category, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
+    const matches = keywords.filter(keyword => lowerText.includes(keyword)).length;
+    const confidence = matches / keywords.length;
+
+    if (confidence > bestMatch.confidence) {
+      bestMatch = { category, confidence };
+    }
+  }
+
+  return bestMatch;
 };
 
 /**
@@ -319,7 +371,7 @@ export const formatOCRForUI = (ocrResult) => {
 export const checkOCRSupport = () => {
   try {
     return typeof Tesseract !== 'undefined';
-  } catch (e) {
+  } catch {
     return false;
   }
 };
@@ -331,7 +383,7 @@ export const checkOCRSupport = () => {
 export const getOCRVersion = () => {
   try {
     return Tesseract.version || 'unknown';
-  } catch (e) {
+  } catch {
     return 'unavailable';
   }
 };

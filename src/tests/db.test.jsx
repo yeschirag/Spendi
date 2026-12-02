@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getExpenses, getGroups } from '../services/db';
+import {
+  getExpenses,
+  getGroups,
+  getCategories,
+  addExpense,
+  getAggregatedBalances,
+  searchUsers,
+  sendFriendRequest,
+  joinGroup
+} from '../services/db';
 import { supabase } from '../lib/supabase';
 
 describe('Database Services', () => {
@@ -9,12 +18,10 @@ describe('Database Services', () => {
 
   describe('getExpenses', () => {
     it('fetches expenses and adapts to legacy format', async () => {
-      // Mock user return
       supabase.auth.getUser = vi.fn().mockResolvedValue({
         data: { user: { id: 'user-123', email: 'user@example.com' } }
       });
 
-      // Mock database response
       const mockExpenseData = [
         {
           id: 'exp-1',
@@ -73,6 +80,89 @@ describe('Database Services', () => {
     });
   });
 
+  describe('addExpense', () => {
+    it('validates amount and creates expense with participants and category resolution', async () => {
+      supabase.auth.getUser = vi.fn().mockResolvedValue({
+        data: { user: { id: 'user-123', email: 'user@example.com' } }
+      });
+
+      const mockExpense = {
+        id: 'exp-99',
+        title: 'Coffee',
+        amount: 30,
+        date: '2026-09-05',
+        category_id: 'cat-food-id',
+        created_by: 'user-123',
+        split_type: 'equal'
+      };
+
+      const tableHandlers = {
+        categories: {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              limit: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'cat-food-id' } })
+              }),
+              maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'cat-food-id' } })
+            })
+          })
+        },
+        expenses: {
+          insert: vi.fn().mockReturnValue({
+            select: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({ data: mockExpense, error: null })
+            })
+          })
+        },
+        friendships: {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              or: vi.fn().mockResolvedValue({
+                data: [
+                  {
+                    requester: { id: 'user-123', full_name: 'Me' },
+                    addressee: { id: 'user-456', display_name: 'Alex', email: 'alex@example.com' }
+                  }
+                ]
+              })
+            })
+          })
+        },
+        expense_participants: {
+          insert: vi.fn().mockResolvedValue({ error: null })
+        }
+      };
+
+      supabase.from = vi.fn((table) => tableHandlers[table] || {});
+
+      const result = await addExpense({
+        title: 'Coffee',
+        amount: 30,
+        category: 'food',
+        paidBy: 'You',
+        splitWith: ['You', 'Alex'],
+        splitType: 'equal'
+      });
+
+      expect(result.id).toBe('exp-99');
+      expect(result.title).toBe('Coffee');
+      expect(tableHandlers.expenses.insert).toHaveBeenCalled();
+      expect(tableHandlers.expense_participants.insert).toHaveBeenCalled();
+    });
+
+    it('rejects invalid amounts or empty participants', async () => {
+      supabase.auth.getUser = vi.fn().mockResolvedValue({
+        data: { user: { id: 'user-123' } }
+      });
+
+      await expect(addExpense({ title: 'Test', amount: -5, splitWith: ['You'] }))
+        .rejects.toThrow();
+
+      await expect(addExpense({ title: 'Test', amount: 50, splitWith: [] }))
+        .rejects.toThrow();
+    });
+  });
+
   describe('getGroups', () => {
     it('fetches groups list', async () => {
       supabase.auth.getUser = vi.fn().mockResolvedValue({
@@ -92,6 +182,171 @@ describe('Database Services', () => {
       const result = await getGroups();
       expect(result).toHaveLength(1);
       expect(result[0].name).toBe('Trip to Paris');
+    });
+  });
+
+  describe('getCategories', () => {
+    it('returns default fallback categories when database or auth is unavailable', async () => {
+      supabase.auth.getUser = vi.fn().mockRejectedValue(new Error('Network error'));
+      supabase.from = vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockRejectedValue(new Error('Network error'))
+          }),
+          order: vi.fn().mockRejectedValue(new Error('Network error'))
+        })
+      });
+
+      const categories = await getCategories();
+      expect(categories.length).toBeGreaterThanOrEqual(10);
+      expect(categories.some(c => c.slug === 'food')).toBe(true);
+    });
+  });
+
+  describe('getAggregatedBalances', () => {
+    it('resolves names for balances and attaches userId', async () => {
+      supabase.auth.getUser = vi.fn().mockResolvedValue({
+        data: { user: { id: 'user-123' } }
+      });
+
+      const tableHandlers = {
+        user_balances: {
+          select: vi.fn().mockReturnValue({
+            or: vi.fn().mockResolvedValue({
+              data: [
+                { debtor_id: 'user-123', creditor_id: 'user-456', net_balance: 45.50 },
+                { debtor_id: 'user-789', creditor_id: 'user-123', net_balance: 100.00 }
+              ],
+              error: null
+            })
+          })
+        },
+        friendships: {
+          select: vi.fn().mockReturnValue({
+            or: vi.fn().mockResolvedValue({
+              data: [
+                {
+                  id: 'f-1',
+                  status: 'accepted',
+                  requester_id: 'user-123',
+                  addressee_id: 'user-456',
+                  requester: { id: 'user-123' },
+                  addressee: { id: 'user-456', display_name: 'Alex' }
+                }
+              ],
+              error: null
+            })
+          })
+        },
+        profiles: {
+          select: vi.fn().mockReturnValue({
+            in: vi.fn().mockResolvedValue({
+              data: [{ id: 'user-789', display_name: 'Charlie' }]
+            })
+          })
+        }
+      };
+
+      supabase.from = vi.fn((table) => tableHandlers[table] || {});
+
+      const balances = await getAggregatedBalances();
+      expect(balances.youOwe).toHaveLength(1);
+      expect(balances.youOwe[0]).toEqual({ name: 'Alex', amount: 45.50, userId: 'user-456' });
+
+      expect(balances.owesYou).toHaveLength(1);
+      expect(balances.owesYou[0]).toEqual({ name: 'Charlie', amount: 100.00, userId: 'user-789' });
+    });
+  });
+
+  describe('searchUsers', () => {
+    it('falls back to direct table search when RPC is unavailable', async () => {
+      supabase.auth.getUser = vi.fn().mockResolvedValue({
+        data: { user: { id: 'user-123' } }
+      });
+
+      supabase.rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'function not found' } });
+
+      const mockProfiles = [
+        { id: 'user-2', email: 'alice@example.com', display_name: 'Alice' }
+      ];
+
+      supabase.from = vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            or: vi.fn().mockReturnValue({
+              limit: vi.fn().mockReturnValue({
+                neq: vi.fn().mockResolvedValue({ data: mockProfiles, error: null })
+              })
+            })
+          })
+        })
+      });
+
+      const results = await searchUsers('alice');
+      expect(results).toEqual(mockProfiles);
+    });
+  });
+
+  describe('sendFriendRequest', () => {
+    it('reopens rejected friend requests to pending status', async () => {
+      supabase.auth.getUser = vi.fn().mockResolvedValue({
+        data: { user: { id: 'user-123' } }
+      });
+
+      const existingRejected = { id: 'f-99', requester_id: 'user-456', addressee_id: 'user-123', status: 'rejected' };
+      const updatedFriendship = { id: 'f-99', requester_id: 'user-123', addressee_id: 'user-456', status: 'pending' };
+
+      supabase.from = vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          or: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({ data: existingRejected, error: null })
+          })
+        }),
+        update: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            select: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({ data: updatedFriendship, error: null })
+            })
+          })
+        })
+      });
+
+      const result = await sendFriendRequest('user-456');
+      expect(result.status).toBe('pending');
+    });
+  });
+
+  describe('joinGroup', () => {
+    it('joins group using token and avoids duplicate membership', async () => {
+      supabase.auth.getUser = vi.fn().mockResolvedValue({
+        data: { user: { id: 'user-123' } }
+      });
+
+      const tableHandlers = {
+        group_invites: {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              or: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: { group_id: 'group-55' }, error: null })
+              })
+            })
+          })
+        },
+        group_members: {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: { user_id: 'user-123' }, error: null })
+              })
+            })
+          })
+        }
+      };
+
+      supabase.from = vi.fn((table) => tableHandlers[table] || {});
+
+      const groupId = await joinGroup('abc123token');
+      expect(groupId).toBe('group-55');
     });
   });
 });

@@ -2,14 +2,15 @@ import { supabase } from '../lib/supabase';
 
 /**
  * Database Service Layer for Spendi
- * Handles all Supabase interactions with proper error handling and validation
+ * Handles all Supabase interactions with proper error handling, validation,
+ * and resilient fallbacks.
  */
 
 // ====================================================
 // Constants & Error Messages
 // ====================================================
 
-const ERROR_MESSAGES = {
+export const ERROR_MESSAGES = {
   NOT_AUTHENTICATED: 'User not authenticated. Please login.',
   EXPENSE_NOT_FOUND: 'Expense not found.',
   FRIEND_NOT_FOUND: 'Friend not found.',
@@ -23,6 +24,10 @@ const ERROR_MESSAGES = {
   INVALID_INVITE: 'Invalid invite link.'
 };
 
+const isUUID = (str) =>
+  typeof str === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(str);
+
 // ====================================================
 // Utility Functions
 // ====================================================
@@ -32,18 +37,25 @@ const ERROR_MESSAGES = {
  * @param {Object} profile - User profile data
  * @returns {string} Display name or email prefix
  */
-const getProfileName = (profile) => {
+export const getProfileName = (profile) => {
   if (!profile) return 'Unknown User';
-  return profile.display_name || profile.full_name || profile.email?.split('@')[0] || 'Unknown';
+  return (
+    profile.display_name?.trim() ||
+    profile.full_name?.trim() ||
+    profile.username?.trim() ||
+    profile.email?.split('@')[0] ||
+    'Unknown'
+  );
 };
 
 /**
  * Validate expense amount
- * @param {number} amount - Amount to validate
+ * @param {number|string} amount - Amount to validate
  * @throws {Error} If amount is invalid
  */
-const validateAmount = (amount) => {
-  if (!amount || parseFloat(amount) <= 0) {
+export const validateAmount = (amount) => {
+  const parsed = parseFloat(amount);
+  if (!amount || isNaN(parsed) || parsed <= 0) {
     throw new Error(ERROR_MESSAGES.INVALID_AMOUNT);
   }
 };
@@ -53,7 +65,7 @@ const validateAmount = (amount) => {
  * @param {string} email - Email to validate
  * @throws {Error} If email is invalid
  */
-const validateEmail = (email) => {
+export const validateEmail = (email) => {
   const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (!re.test(email)) {
     throw new Error(ERROR_MESSAGES.INVALID_EMAIL);
@@ -65,12 +77,69 @@ const validateEmail = (email) => {
  * @returns {Promise<Object>} User object
  * @throws {Error} If user not authenticated
  */
-const getCurrentUser = async () => {
+export const getCurrentUser = async () => {
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) {
     throw new Error(ERROR_MESSAGES.NOT_AUTHENTICATED);
   }
   return user;
+};
+
+/**
+ * Helper to resolve category ID from slug, id, or name
+ */
+const resolveCategoryId = async (categoryIdentifier, _userId) => {
+  if (!categoryIdentifier) {
+    const { data: defaultCat } = await supabase
+      .from('categories')
+      .select('id')
+      .eq('slug', 'other')
+      .maybeSingle();
+    return defaultCat?.id || null;
+  }
+
+  // Check if it's already a valid UUID
+  if (isUUID(categoryIdentifier)) {
+    const { data: catById } = await supabase
+      .from('categories')
+      .select('id')
+      .eq('id', categoryIdentifier)
+      .maybeSingle();
+    if (catById) return catById.id;
+  }
+
+  // Check by slug
+  const { data: catBySlug } = await supabase
+    .from('categories')
+    .select('id')
+    .eq('slug', String(categoryIdentifier).toLowerCase())
+    .limit(1)
+    .maybeSingle();
+  if (catBySlug) return catBySlug.id;
+
+  // Check by name
+  const { data: catByName } = await supabase
+    .from('categories')
+    .select('id')
+    .ilike('name', String(categoryIdentifier))
+    .limit(1)
+    .maybeSingle();
+  if (catByName) return catByName.id;
+
+  // Fallback to 'other' or first available category
+  const { data: otherCat } = await supabase
+    .from('categories')
+    .select('id')
+    .eq('slug', 'other')
+    .maybeSingle();
+  if (otherCat) return otherCat.id;
+
+  const { data: firstCat } = await supabase
+    .from('categories')
+    .select('id')
+    .limit(1)
+    .maybeSingle();
+  return firstCat?.id || null;
 };
 
 // ====================================================
@@ -102,23 +171,23 @@ export const getExpenses = async () => {
 
     if (error) throw error;
     
-    // Transform relational data back to flat format for legacy AppContext
-    return data.map(exp => {
+    // Transform relational data back to flat format for AppContext & UI
+    return (data || []).map((exp) => {
       let paidBy = 'You';
       const splitWith = [];
       const splitsData = {};
       
-      if (exp.expense_participants) {
-        exp.expense_participants.forEach(p => {
+      if (exp.expense_participants && exp.expense_participants.length > 0) {
+        exp.expense_participants.forEach((p) => {
           const isMe = p.user_id === user.id;
           const name = isMe ? 'You' : getProfileName(p.profiles);
           
-          if (p.amount_owed > 0 || p.amount_paid > 0) {
+          if (!splitWith.includes(name)) {
             splitWith.push(name);
-            splitsData[name] = p.amount_owed;
           }
+          splitsData[name] = Number(p.amount_owed || 0);
           
-          if (p.amount_paid > 0) {
+          if (Number(p.amount_paid) > 0) {
             paidBy = name;
           }
         });
@@ -129,8 +198,8 @@ export const getExpenses = async () => {
         category: exp.category?.slug || 'other',
         categoryName: exp.category?.name || 'Other',
         paidBy,
-        splitType: exp.split_type || 'equal',
-        splitWith,
+        splitType: exp.split_type === 'custom' ? 'exact' : (exp.split_type || 'equal'),
+        splitWith: splitWith.length > 0 ? splitWith : ['You'],
         splitsData
       };
     });
@@ -151,84 +220,151 @@ export const getExpenses = async () => {
 export const addExpense = async (expenseData) => {
   try {
     const user = await getCurrentUser();
-    const { title, amount, date, category, paidBy, splitWith, splitType = 'equal', splitsData = {}, groupId = null } = expenseData;
+    const {
+      title,
+      amount,
+      date = new Date().toISOString().split('T')[0],
+      category = 'other',
+      paidBy = 'You',
+      splitWith = ['You'],
+      splitType = 'equal',
+      splitsData = {},
+      groupId = null
+    } = expenseData;
 
     // Validate inputs
     if (!title?.trim()) throw new Error('Expense title is required');
     validateAmount(amount);
     if (!splitWith || splitWith.length === 0) throw new Error('At least one participant is required');
 
-    let categoryId;
-    const { data: catData } = await supabase.from('categories').select('id').eq('slug', category).limit(1).maybeSingle();
-    if (catData) {
-      categoryId = catData.id;
-    } else {
-      const { data: otherCat } = await supabase.from('categories').select('id').eq('slug', 'other').maybeSingle();
-      categoryId = otherCat?.id || null;
-    }
+    const amountNum = parseFloat(amount);
+    const categoryId = await resolveCategoryId(category, user.id);
+
+    // Map splitType to PostgreSQL enum: 'equal' | 'percentage' | 'custom'
+    const dbSplitType = splitType === 'exact' ? 'custom' : (['equal', 'percentage', 'custom'].includes(splitType) ? splitType : 'equal');
 
     const { data: expense, error: expError } = await supabase
       .from('expenses')
       .insert([{ 
-        title, 
-        amount, 
-        date, 
+        title: title.trim(), 
+        amount: amountNum, 
+        date: date || new Date().toISOString().split('T')[0], 
         category_id: categoryId, 
         created_by: user.id,
-        split_type: splitType,
-        group_id: groupId
+        split_type: dbSplitType,
+        group_id: groupId || null
       }])
       .select()
       .single();
 
     if (expError) throw expError;
 
-    // Add expense participants
-    if (splitWith && splitWith.length > 0) {
-      const { data: friendsData } = await supabase
-        .from('friendships')
-        .select('requester:profiles!requester_id(id, full_name, display_name, email), addressee:profiles!addressee_id(id, full_name, display_name, email)')
-        .eq('status', 'accepted')
-        .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`);
+    // Build map of known friends/members to resolve participant user_ids
+    const knownFriends = {
+      you: user.id,
+      [user.id]: user.id
+    };
+    if (user.email) {
+      knownFriends[user.email.toLowerCase()] = user.id;
+      knownFriends[user.email.split('@')[0].toLowerCase()] = user.id;
+    }
 
-      const knownFriends = {};
-      friendsData?.forEach(f => {
-        const friendProfile = f.requester.id === user.id ? f.addressee : f.requester;
-        knownFriends[getProfileName(friendProfile).toLowerCase()] = friendProfile.id;
-      });
+    const { data: friendsData } = await supabase
+      .from('friendships')
+      .select('requester:profiles!requester_id(id, full_name, display_name, email, username), addressee:profiles!addressee_id(id, full_name, display_name, email, username)')
+      .eq('status', 'accepted')
+      .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`);
 
-      if (groupId) {
-        const { data: groupMembers } = await supabase.from('group_members').select('user_id, profiles(id, full_name, display_name, email)').eq('group_id', groupId);
-        groupMembers?.forEach(gm => {
-          knownFriends[getProfileName(gm.profiles).toLowerCase()] = gm.user_id;
-        });
-      }
-
-      const splits = splitWith.map(friendName => {
-        const isMe = friendName === 'You';
-        const friendId = isMe ? user.id : knownFriends[friendName.toLowerCase()];
-        
-        if (!friendId) return null;
-
-        let amount_owed = 0;
-        if (splitType === 'equal') {
-           amount_owed = Number((amount / splitWith.length).toFixed(2));
-        } else if (splitsData[friendName] !== undefined) {
-           amount_owed = Number(splitsData[friendName]);
+    friendsData?.forEach((f) => {
+      const p = f.requester?.id === user.id ? f.addressee : f.requester;
+      if (p?.id) {
+        knownFriends[p.id] = p.id;
+        const name = getProfileName(p).toLowerCase();
+        knownFriends[name] = p.id;
+        if (p.full_name) knownFriends[p.full_name.toLowerCase()] = p.id;
+        if (p.display_name) knownFriends[p.display_name.toLowerCase()] = p.id;
+        if (p.email) {
+          knownFriends[p.email.toLowerCase()] = p.id;
+          knownFriends[p.email.split('@')[0].toLowerCase()] = p.id;
         }
-
-        return {
-          expense_id: expense.id,
-          user_id: friendId,
-          amount_owed,
-          amount_paid: friendName === paidBy ? amount : 0
-        };
-      }).filter(Boolean);
-
-      if (splits.length > 0) {
-        const { error: splitError } = await supabase.from('expense_participants').insert(splits);
-        if (splitError) throw splitError;
+        if (p.username) knownFriends[p.username.toLowerCase()] = p.id;
       }
+    });
+
+    if (groupId) {
+      const { data: groupMembers } = await supabase
+        .from('group_members')
+        .select('user_id, profiles(id, full_name, display_name, email, username)')
+        .eq('group_id', groupId);
+        
+      groupMembers?.forEach((gm) => {
+        const p = gm.profiles;
+        const uid = gm.user_id;
+        if (uid) {
+          knownFriends[uid] = uid;
+          if (p) {
+            const name = getProfileName(p).toLowerCase();
+            knownFriends[name] = uid;
+            if (p.full_name) knownFriends[p.full_name.toLowerCase()] = uid;
+            if (p.display_name) knownFriends[p.display_name.toLowerCase()] = uid;
+            if (p.email) {
+              knownFriends[p.email.toLowerCase()] = uid;
+              knownFriends[p.email.split('@')[0].toLowerCase()] = uid;
+            }
+            if (p.username) knownFriends[p.username.toLowerCase()] = uid;
+          }
+        }
+      });
+    }
+
+    // Calculate per-person shares
+    const totalCents = Math.round(amountNum * 100);
+    const baseCents = Math.floor(totalCents / splitWith.length);
+    const equalSplitAmounts = splitWith.map((_, i) =>
+      i === splitWith.length - 1
+        ? (totalCents - baseCents * (splitWith.length - 1)) / 100
+        : baseCents / 100
+    );
+
+    const splits = splitWith.map((friendName, i) => {
+      const isMe =
+        friendName === 'You' ||
+        friendName === 'you' ||
+        friendName === user.id ||
+        (user.email && friendName.toLowerCase() === user.email.toLowerCase());
+
+      const friendId = isMe
+        ? user.id
+        : (knownFriends[friendName.toLowerCase()] || knownFriends[friendName] || (isUUID(friendName) ? friendName : null));
+
+      if (!friendId) return null;
+
+      let amount_owed = 0;
+      if (dbSplitType === 'equal') {
+        amount_owed = equalSplitAmounts[i];
+      } else if (dbSplitType === 'percentage') {
+        const rawPercent = parseFloat(splitsData[friendName] || 0);
+        amount_owed = Math.round((amountNum * (rawPercent / 100)) * 100) / 100;
+      } else if (splitsData[friendName] !== undefined) {
+        amount_owed = parseFloat(splitsData[friendName]) || 0;
+      }
+
+      const isPayer =
+        friendName === paidBy ||
+        (isMe && (paidBy === 'You' || paidBy === 'you' || paidBy === user.id || paidBy === user.email)) ||
+        (friendId && (paidBy === friendId || (paidBy && String(paidBy).toLowerCase() === friendName.toLowerCase())));
+
+      return {
+        expense_id: expense.id,
+        user_id: friendId,
+        amount_owed: Number(amount_owed.toFixed(2)),
+        amount_paid: isPayer ? amountNum : 0
+      };
+    }).filter(Boolean);
+
+    if (splits.length > 0) {
+      const { error: splitError } = await supabase.from('expense_participants').insert(splits);
+      if (splitError) throw splitError;
     }
 
     return { ...expense, category, paidBy, splitWith };
@@ -247,28 +383,33 @@ export const addExpense = async (expenseData) => {
 export const updateExpense = async (id, updates) => {
   try {
     const user = await getCurrentUser();
-    const { title, amount, date, category, paidBy, splitWith, splitType = 'equal', splitsData = {}, groupId = null } = updates;
+    const {
+      title,
+      amount,
+      date,
+      category,
+      paidBy = 'You',
+      splitWith = ['You'],
+      splitType = 'equal',
+      splitsData = {},
+      groupId = null
+    } = updates;
 
     validateAmount(amount);
+    const amountNum = parseFloat(amount);
+    const categoryId = await resolveCategoryId(category, user.id);
 
-    let categoryId;
-    const { data: catData } = await supabase.from('categories').select('id').eq('slug', category).limit(1).maybeSingle();
-    if (catData) {
-      categoryId = catData.id;
-    } else {
-      const { data: otherCat } = await supabase.from('categories').select('id').eq('slug', 'other').maybeSingle();
-      categoryId = otherCat?.id || null;
-    }
+    const dbSplitType = splitType === 'exact' ? 'custom' : (['equal', 'percentage', 'custom'].includes(splitType) ? splitType : 'equal');
 
     const { data: expense, error: expError } = await supabase
       .from('expenses')
       .update({ 
-        title, 
-        amount, 
-        date, 
+        title: title ? title.trim() : undefined, 
+        amount: amountNum, 
+        date: date || undefined, 
         category_id: categoryId,
-        split_type: splitType,
-        group_id: groupId
+        split_type: dbSplitType,
+        group_id: groupId || null
       })
       .eq('id', id)
       .select()
@@ -279,43 +420,104 @@ export const updateExpense = async (id, updates) => {
     if (splitWith && splitWith.length > 0) {
       await supabase.from('expense_participants').delete().eq('expense_id', id);
 
+      const knownFriends = {
+        you: user.id,
+        [user.id]: user.id
+      };
+      if (user.email) {
+        knownFriends[user.email.toLowerCase()] = user.id;
+        knownFriends[user.email.split('@')[0].toLowerCase()] = user.id;
+      }
+
       const { data: friendsData } = await supabase
         .from('friendships')
-        .select('requester:profiles!requester_id(id, full_name, display_name, email), addressee:profiles!addressee_id(id, full_name, display_name, email)')
+        .select('requester:profiles!requester_id(id, full_name, display_name, email, username), addressee:profiles!addressee_id(id, full_name, display_name, email, username)')
         .eq('status', 'accepted')
         .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`);
 
-      const knownFriends = {};
-      friendsData?.forEach(f => {
-        const friendProfile = f.requester.id === user.id ? f.addressee : f.requester;
-        knownFriends[getProfileName(friendProfile).toLowerCase()] = friendProfile.id;
+      friendsData?.forEach((f) => {
+        const p = f.requester?.id === user.id ? f.addressee : f.requester;
+        if (p?.id) {
+          knownFriends[p.id] = p.id;
+          const name = getProfileName(p).toLowerCase();
+          knownFriends[name] = p.id;
+          if (p.full_name) knownFriends[p.full_name.toLowerCase()] = p.id;
+          if (p.display_name) knownFriends[p.display_name.toLowerCase()] = p.id;
+          if (p.email) {
+            knownFriends[p.email.toLowerCase()] = p.id;
+            knownFriends[p.email.split('@')[0].toLowerCase()] = p.id;
+          }
+          if (p.username) knownFriends[p.username.toLowerCase()] = p.id;
+        }
       });
 
       if (groupId) {
-        const { data: groupMembers } = await supabase.from('group_members').select('user_id, profiles(id, full_name, display_name, email)').eq('group_id', groupId);
-        groupMembers?.forEach(gm => {
-          knownFriends[getProfileName(gm.profiles).toLowerCase()] = gm.user_id;
+        const { data: groupMembers } = await supabase
+          .from('group_members')
+          .select('user_id, profiles(id, full_name, display_name, email, username)')
+          .eq('group_id', groupId);
+          
+        groupMembers?.forEach((gm) => {
+          const p = gm.profiles;
+          const uid = gm.user_id;
+          if (uid) {
+            knownFriends[uid] = uid;
+            if (p) {
+              const name = getProfileName(p).toLowerCase();
+              knownFriends[name] = uid;
+              if (p.full_name) knownFriends[p.full_name.toLowerCase()] = uid;
+              if (p.display_name) knownFriends[p.display_name.toLowerCase()] = uid;
+              if (p.email) {
+                knownFriends[p.email.toLowerCase()] = uid;
+                knownFriends[p.email.split('@')[0].toLowerCase()] = uid;
+              }
+              if (p.username) knownFriends[p.username.toLowerCase()] = uid;
+            }
+          }
         });
       }
 
-      const splits = splitWith.map(friendName => {
-        const isMe = friendName === 'You';
-        const friendId = isMe ? user.id : knownFriends[friendName.toLowerCase()];
-        
+      const totalCents = Math.round(amountNum * 100);
+      const baseCents = Math.floor(totalCents / splitWith.length);
+      const equalSplitAmounts = splitWith.map((_, i) =>
+        i === splitWith.length - 1
+          ? (totalCents - baseCents * (splitWith.length - 1)) / 100
+          : baseCents / 100
+      );
+
+      const splits = splitWith.map((friendName, i) => {
+        const isMe =
+          friendName === 'You' ||
+          friendName === 'you' ||
+          friendName === user.id ||
+          (user.email && friendName.toLowerCase() === user.email.toLowerCase());
+
+        const friendId = isMe
+          ? user.id
+          : (knownFriends[friendName.toLowerCase()] || knownFriends[friendName] || (isUUID(friendName) ? friendName : null));
+
         if (!friendId) return null;
 
         let amount_owed = 0;
-        if (splitType === 'equal') {
-           amount_owed = Number((amount / splitWith.length).toFixed(2));
+        if (dbSplitType === 'equal') {
+          amount_owed = equalSplitAmounts[i];
+        } else if (dbSplitType === 'percentage') {
+          const rawPercent = parseFloat(splitsData[friendName] || 0);
+          amount_owed = Math.round((amountNum * (rawPercent / 100)) * 100) / 100;
         } else if (splitsData[friendName] !== undefined) {
-           amount_owed = Number(splitsData[friendName]);
+          amount_owed = parseFloat(splitsData[friendName]) || 0;
         }
+
+        const isPayer =
+          friendName === paidBy ||
+          (isMe && (paidBy === 'You' || paidBy === 'you' || paidBy === user.id || paidBy === user.email)) ||
+          (friendId && (paidBy === friendId || (paidBy && String(paidBy).toLowerCase() === friendName.toLowerCase())));
 
         return {
           expense_id: id,
           user_id: friendId,
-          amount_owed,
-          amount_paid: friendName === paidBy ? amount : 0
+          amount_owed: Number(amount_owed.toFixed(2)),
+          amount_paid: isPayer ? amountNum : 0
         };
       }).filter(Boolean);
 
@@ -386,38 +588,73 @@ export const processOCRExpense = async (ocrData) => {
  */
 export const getAggregatedBalances = async () => {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser().catch(() => null);
+    if (!user) return { youOwe: [], owesYou: [] };
 
-    const [balances, friendships] = await Promise.all([
+    const [balancesRes, friendships] = await Promise.all([
       supabase.from('user_balances').select('*').or(`debtor_id.eq.${user.id},creditor_id.eq.${user.id}`),
-      getFriendships()
+      getFriendships().catch(() => [])
     ]);
 
-    if (balances.error) throw balances.error;
+    if (balancesRes.error) {
+      console.warn('user_balances query notice:', balancesRes.error);
+      return { youOwe: [], owesYou: [] };
+    }
 
     const friendsMap = {};
-    friendships.forEach(f => {
+    (friendships || []).forEach((f) => {
       if (f.status === 'accepted') {
-         const p = f.requester_id === user.id ? f.addressee : f.requester;
-         friendsMap[p.id] = getProfileName(p);
+        const p = f.requester_id === user.id ? f.addressee : f.requester;
+        if (p?.id) friendsMap[p.id] = getProfileName(p);
       }
     });
+
+    // Identify any user IDs present in balances but missing from friendsMap (e.g. group members)
+    const missingIds = [];
+    (balancesRes.data || []).forEach((b) => {
+      const otherId = b.debtor_id === user.id ? b.creditor_id : b.debtor_id;
+      if (otherId && !friendsMap[otherId] && !missingIds.includes(otherId)) {
+        missingIds.push(otherId);
+      }
+    });
+
+    if (missingIds.length > 0) {
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('id, full_name, display_name, email, username')
+        .in('id', missingIds);
+
+      profiles?.forEach((p) => {
+        friendsMap[p.id] = getProfileName(p);
+      });
+    }
 
     const youOwe = [];
     const owesYou = [];
 
-    balances.data.forEach(b => {
+    (balancesRes.data || []).forEach((b) => {
+      const amount = Number(b.net_balance) || 0;
+      if (amount <= 0.01) return;
+
       if (b.debtor_id === user.id) {
-         youOwe.push({ name: friendsMap[b.creditor_id] || 'Unknown', amount: b.net_balance });
+        youOwe.push({
+          name: friendsMap[b.creditor_id] || 'Unknown User',
+          amount: Number(amount.toFixed(2)),
+          userId: b.creditor_id
+        });
       } else if (b.creditor_id === user.id) {
-         owesYou.push({ name: friendsMap[b.debtor_id] || 'Unknown', amount: b.net_balance });
+        owesYou.push({
+          name: friendsMap[b.debtor_id] || 'Unknown User',
+          amount: Number(amount.toFixed(2)),
+          userId: b.debtor_id
+        });
       }
     });
 
     return { youOwe, owesYou };
   } catch (error) {
     console.error('Error getting balances:', error);
-    throw error;
+    return { youOwe: [], owesYou: [] };
   }
 };
 
@@ -433,12 +670,33 @@ export const getAggregatedBalances = async () => {
 export const searchUsers = async (query) => {
   try {
     if (!query || query.trim().length < 2) return [];
-    const { data, error } = await supabase.rpc('search_users', { search_term: query.trim() });
-    if (error) throw error;
-    return data || [];
+    const trimmed = query.trim();
+    const user = await getCurrentUser().catch(() => null);
+
+    // Attempt RPC first
+    const { data, error } = await supabase.rpc('search_users', { search_term: trimmed });
+    if (!error && Array.isArray(data)) {
+      return data;
+    }
+
+    // Fallback direct search on profiles table
+    let queryBuilder = supabase
+      .from('profiles')
+      .select('id, email, username, full_name, display_name, avatar_url')
+      .eq('is_active', true)
+      .or(`username.ilike.%${trimmed}%,email.ilike.%${trimmed}%,full_name.ilike.%${trimmed}%,display_name.ilike.%${trimmed}%`)
+      .limit(10);
+
+    if (user?.id) {
+      queryBuilder = queryBuilder.neq('id', user.id);
+    }
+
+    const { data: directData, error: directError } = await queryBuilder;
+    if (directError) throw directError;
+    return directData || [];
   } catch (error) {
     console.error('Error searching users:', error);
-    throw error;
+    return [];
   }
 };
 
@@ -465,8 +723,11 @@ export const getFriendships = async () => {
     if (error) throw error;
     return data || [];
   } catch (error) {
+    if (error?.message === ERROR_MESSAGES.NOT_AUTHENTICATED) {
+      return [];
+    }
     console.error('Error fetching friendships:', error);
-    throw error;
+    return [];
   }
 };
 
@@ -478,6 +739,27 @@ export const getFriendships = async () => {
 export const sendFriendRequest = async (addresseeId) => {
   try {
     const user = await getCurrentUser();
+
+    // Check if a friendship relationship already exists
+    const { data: existing } = await supabase
+      .from('friendships')
+      .select('*')
+      .or(`and(requester_id.eq.${user.id},addressee_id.eq.${addresseeId}),and(requester_id.eq.${addresseeId},addressee_id.eq.${user.id})`)
+      .maybeSingle();
+
+    if (existing) {
+      if (existing.status === 'rejected') {
+        const { data: updated, error: updateError } = await supabase
+          .from('friendships')
+          .update({ status: 'pending', requester_id: user.id, addressee_id: addresseeId })
+          .eq('id', existing.id)
+          .select()
+          .single();
+        if (updateError) throw updateError;
+        return updated;
+      }
+      return existing;
+    }
 
     const { data, error } = await supabase
       .from('friendships')
@@ -541,25 +823,27 @@ export const deleteFriendship = async (friendshipId) => {
 };
 
 /**
- * Get friends and balances (legacy method)
+ * Get friends and balances (helper method)
  * @returns {Promise<Array>} Array of friend objects
  */
 export const getFriendsAndBalances = async () => {
   try {
-    const friendships = await getFriendships();
-    const user = await getCurrentUser();
+    const user = await getCurrentUser().catch(() => null);
+    if (!user) return [];
     
-    const accepted = friendships.filter(f => f.status === 'accepted');
+    const friendships = await getFriendships();
+    const accepted = (friendships || []).filter(f => f.status === 'accepted');
     return accepted.map(f => {
       const friendProfile = f.requester_id === user?.id ? f.addressee : f.requester;
       return { 
         name: getProfileName(friendProfile), 
-        id: friendProfile.id 
+        id: friendProfile?.id,
+        profile: friendProfile
       };
     });
   } catch (error) {
     console.error('Error fetching friends and balances:', error);
-    throw error;
+    return [];
   }
 };
 
@@ -573,17 +857,40 @@ export const getFriendsAndBalances = async () => {
  */
 export const getCategories = async () => {
   try {
-    const user = await getCurrentUser();
-    const { data, error } = await supabase
-      .from('categories')
-      .select('*')
-      .or(`is_system.eq.true,created_by.eq.${user.id}`)
-      .order('name');
-    if (error) throw error;
-    return data;
+    const user = await getCurrentUser().catch(() => null);
+    
+    let result;
+    if (user?.id) {
+      result = await supabase
+        .from('categories')
+        .select('*')
+        .or(`is_system.eq.true,created_by.eq.${user.id}`)
+        .order('name');
+    } else {
+      result = await supabase
+        .from('categories')
+        .select('*')
+        .eq('is_system', true)
+        .order('name');
+    }
+
+    if (result.error) throw result.error;
+    return result.data || [];
   } catch (error) {
     console.error('Error fetching categories:', error);
-    throw error;
+    return [
+      { id: '1', name: 'Food & Drinks', slug: 'food', icon: 'UtensilsCrossed', color: '#FF6B6B', is_system: true },
+      { id: '2', name: 'Transport', slug: 'transport', icon: 'Car', color: '#4ECDC4', is_system: true },
+      { id: '3', name: 'Shopping', slug: 'shopping', icon: 'ShoppingBag', color: '#45B7D1', is_system: true },
+      { id: '4', name: 'Entertainment', slug: 'entertainment', icon: 'Film', color: '#96CEB4', is_system: true },
+      { id: '5', name: 'Bills & Utilities', slug: 'bills', icon: 'Zap', color: '#FFEAA7', is_system: true },
+      { id: '6', name: 'Rent', slug: 'rent', icon: 'Home', color: '#DDA0DD', is_system: true },
+      { id: '7', name: 'Health', slug: 'health', icon: 'Heart', color: '#FF6348', is_system: true },
+      { id: '8', name: 'Education', slug: 'education', icon: 'GraduationCap', color: '#7B68EE', is_system: true },
+      { id: '9', name: 'Travel', slug: 'travel', icon: 'Plane', color: '#00CEC9', is_system: true },
+      { id: '10', name: 'Subscriptions', slug: 'subscriptions', icon: 'CreditCard', color: '#FD79A8', is_system: true },
+      { id: '11', name: 'Other', slug: 'other', icon: 'MoreHorizontal', color: '#636E72', is_system: true }
+    ];
   }
 };
 
@@ -597,7 +904,6 @@ export const getCategories = async () => {
 export const addCustomCategory = async (name, icon = 'Tag', color = '#ffffff') => {
   try {
     const user = await getCurrentUser();
-    
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     
     const { data, error } = await supabase
@@ -631,7 +937,7 @@ export const addCustomCategory = async (name, icon = 'Tag', color = '#ffffff') =
  */
 export const getGroups = async () => {
   try {
-    const user = await getCurrentUser();
+    await getCurrentUser();
     
     const { data, error } = await supabase
       .from('groups')
@@ -642,10 +948,13 @@ export const getGroups = async () => {
       .order('created_at', { ascending: false });
       
     if (error) throw error;
-    return data;
+    return data || [];
   } catch (error) {
+    if (error?.message === ERROR_MESSAGES.NOT_AUTHENTICATED) {
+      return [];
+    }
     console.error('Error fetching groups:', error);
-    throw error;
+    return [];
   }
 };
 
@@ -687,7 +996,8 @@ export const createGroup = async (name, description = '') => {
  */
 export const getGroupDetails = async (groupId) => {
   try {
-    const user = await getCurrentUser();
+    if (!groupId) throw new Error('Group ID is required');
+    await getCurrentUser();
     
     const { data: group, error: groupError } = await supabase
       .from('groups')
@@ -718,7 +1028,7 @@ export const getGroupDetails = async (groupId) => {
       
     if (expError) throw expError;
     
-    return { group, expenses };
+    return { group, expenses: expenses || [] };
   } catch (error) {
     console.error('Error fetching group details:', error);
     throw error;
@@ -734,6 +1044,19 @@ export const createInviteLink = async (groupId) => {
   try {
     const user = await getCurrentUser();
     
+    // Check if an existing valid invite token exists first to avoid duplicate rows
+    const { data: existingInvite } = await supabase
+      .from('group_invites')
+      .select('token')
+      .eq('group_id', groupId)
+      .gt('expires_at', new Date().toISOString())
+      .limit(1)
+      .maybeSingle();
+
+    if (existingInvite?.token) {
+      return existingInvite.token;
+    }
+
     const array = new Uint8Array(8);
     crypto.getRandomValues(array);
     const token = Array.from(array, byte => byte.toString(16).padStart(2, '0')).join('');
@@ -764,12 +1087,14 @@ export const createInviteLink = async (groupId) => {
 export const joinGroup = async (token) => {
   try {
     const user = await getCurrentUser();
+    const cleanToken = token?.trim();
+    if (!cleanToken) throw new Error(ERROR_MESSAGES.INVALID_INVITE);
     
     const { data: invite, error: inviteError } = await supabase
       .from('group_invites')
       .select('group_id')
-      .eq('token', token)
-      .gt('expires_at', new Date().toISOString())
+      .eq('token', cleanToken)
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
       .maybeSingle();
       
     if (inviteError || !invite) throw new Error(ERROR_MESSAGES.INVALID_INVITE);
@@ -809,7 +1134,7 @@ export const joinGroup = async (token) => {
  */
 export const checkDatabaseHealth = async () => {
   try {
-    const { data, error } = await supabase.from('categories').select('id').limit(1).maybeSingle();
+    const { error } = await supabase.from('categories').select('id').limit(1).maybeSingle();
     if (error && error.code !== 'PGRST116') throw error; // PGRST116 is "no rows found"
     return true;
   } catch (error) {

@@ -56,7 +56,17 @@ export const getSettlementPlan = async (groupId) => {
   if (!groupId) return [];
 
   try {
-    const { group } = await getGroupDetails(groupId);
+    const [details, settlementsRes] = await Promise.all([
+      getGroupDetails(groupId),
+      supabase
+        .from('settlements')
+        .select('payer_id, payee_id, amount, status')
+        .eq('group_id', groupId)
+        .eq('status', 'confirmed')
+    ]);
+
+    const group = details?.group || details;
+    const expenses = details?.expenses || group?.expenses || [];
     if (!group || !group.group_members) return [];
 
     const netBalances = {};
@@ -67,7 +77,6 @@ export const getSettlementPlan = async (groupId) => {
       }
     });
 
-    const expenses = group.expenses || [];
     expenses.forEach((expense) => {
       const participants = expense.expense_participants || [];
       participants.forEach((participant) => {
@@ -80,6 +89,22 @@ export const getSettlementPlan = async (groupId) => {
       });
     });
 
+    // Factor in confirmed settlements for this group
+    if (!settlementsRes.error && settlementsRes.data) {
+      settlementsRes.data.forEach((settlement) => {
+        const payerId = settlement.payer_id;
+        const payeeId = settlement.payee_id;
+        const amount = Number(settlement.amount || 0);
+
+        if (payerId && netBalances[payerId] !== undefined) {
+          netBalances[payerId] += amount;
+        }
+        if (payeeId && netBalances[payeeId] !== undefined) {
+          netBalances[payeeId] -= amount;
+        }
+      });
+    }
+
     return computeSettlementPlan(netBalances);
   } catch (error) {
     console.error('Error building settlement plan:', error);
@@ -87,9 +112,9 @@ export const getSettlementPlan = async (groupId) => {
   }
 };
 
-export const recordSettlement = async ({ groupId, payerId, payeeId, amount, note = 'Settled through Spendi' }) => {
-  if (!groupId || !payerId || !payeeId || !amount) {
-    throw new Error('Missing settlement data');
+export const recordSettlement = async ({ groupId = null, payerId, payeeId, amount, note = 'Settled through Spendi' }) => {
+  if (!payerId || !payeeId || !amount || Number(amount) <= 0) {
+    throw new Error('Missing or invalid settlement data');
   }
 
   const { data, error } = await supabase
@@ -98,8 +123,8 @@ export const recordSettlement = async ({ groupId, payerId, payeeId, amount, note
       {
         payer_id: payerId,
         payee_id: payeeId,
-        group_id: groupId,
-        amount: Number(amount),
+        group_id: groupId || null,
+        amount: roundMoney(Number(amount)),
         currency: 'INR',
         status: 'confirmed',
         note,
@@ -112,3 +137,4 @@ export const recordSettlement = async ({ groupId, payerId, payeeId, amount, note
   if (error) throw error;
   return data;
 };
+

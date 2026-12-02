@@ -1,22 +1,51 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Search, UserPlus, Check, X, Trash2, Clock, Users } from 'lucide-react';
-import { useFriends } from '../context/FriendContext';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { useAppContext } from '../context/AppContext';
-import { useAuth } from '../context/AuthContext';
 import { searchUsers } from '../services/db';
 import { EmptyState } from '../components/shared/EmptyState';
+import { useToast } from '../components/ui/toast-context';
+import { useFriends } from '../context/FriendContext';
+import { SkeletonGroup } from '../components/ui/Skeleton';
+import { ArrowLeft, Search, UserPlus, Check, X, Trash2, Clock, Users, UserCheck } from 'lucide-react';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { formatINR } from '../utils/format';
+
+const BalanceBadge = ({ type, amount }) => {
+  const configs = {
+    settled: { cls: 'tag-positive', label: 'Settled' },
+    owes_you: { cls: 'tag-positive', label: `Owes you ${formatINR(amount)}` },
+    you_owe: { cls: 'tag-negative', label: `You owe ${formatINR(amount)}` },
+  };
+  const cfg = configs[type] || configs.settled;
+  return (
+    <span className={`inline-flex items-center text-xs font-medium px-2 py-0.5 ${cfg.cls}`}>
+      {cfg.label}
+    </span>
+  );
+};
 
 export const FriendsPage = () => {
   const navigate = useNavigate();
-  const { friends, incomingRequests, outgoingRequests, loading, sendRequest, acceptRequest, rejectRequest, removeFriend } = useFriends();
-  const { balances } = useAppContext();
-  const { user: currentUser } = useAuth();
-  
-  const [activeTab, setActiveTab] = useState('friends'); // 'friends', 'add', 'requests'
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { friends = [], incomingRequests = [], outgoingRequests = [], loading, sendRequest, acceptRequest, rejectRequest, removeFriend } = useFriends();
+  const { balances, user: currentUser } = useAppContext();
+  const toast = useToast();
+
+  const tabFromUrl = searchParams.get('tab');
+  const activeTab = tabFromUrl === 'add' || tabFromUrl === 'requests' ? tabFromUrl : 'friends';
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [removeConfirm, setRemoveConfirm] = useState(null);
+
+  const changeTab = (tabKey) => {
+    if (tabKey === 'friends') {
+      setSearchParams({});
+    } else {
+      setSearchParams({ tab: tabKey });
+    }
+  };
 
   useEffect(() => {
     const delayDebounceFn = setTimeout(async () => {
@@ -33,7 +62,7 @@ export const FriendsPage = () => {
       } else {
         setSearchResults([]);
       }
-    }, 500);
+    }, 350);
 
     return () => clearTimeout(delayDebounceFn);
   }, [searchQuery]);
@@ -41,338 +70,378 @@ export const FriendsPage = () => {
   const handleSendRequest = async (userId) => {
     try {
       await sendRequest(userId);
-      setSearchResults(prev => prev.filter(u => u.id !== userId));
-    } catch (err) {
-      console.error(err);
-      alert("Failed to send request.");
+      setSearchResults((prev) => prev.filter((u) => u.id !== userId));
+      toast.success('Friend request sent');
+    } catch {
+      toast.error('Failed to send request');
     }
   };
 
+  const handleConfirmRemove = async () => {
+    if (!removeConfirm) return;
+    await removeFriend(removeConfirm.friendshipId);
+    toast.success('Friend removed');
+    setRemoveConfirm(null);
+  };
+
+  const tabs = [
+    { key: 'friends', label: 'My friends', count: friends.length },
+    { key: 'add', label: 'Add friend', count: 0 },
+    { key: 'requests', label: 'Requests', count: incomingRequests.length },
+  ];
+
   return (
-    <div className="flex-1 min-w-0 p-6 md:p-16 flex flex-col max-w-7xl mx-auto w-full bg-transparent min-h-screen animate-fade-in pb-32 md:pb-16">
-      
-      <button 
-        onClick={() => navigate('/dashboard')}
-        className="hidden md:flex items-center gap-2 button-quiet mb-12 text-sm font-semibold uppercase tracking-widest w-fit"
-      >
-        <ArrowLeft size={16} />
-        Back
-      </button>
-
-      <div className="mb-12 hidden md:block">
-        <div className="section-kicker">Friends</div>
-        <h1 className="section-title text-6xl md:text-8xl text-[var(--color-text-primary)] font-normal tracking-tight">
-          Network.
-        </h1>
-        <p className="section-copy mt-4 text-lg">Manage your friends and connections.</p>
-      </div>
-      
-      {/* Tabs Header */}
-      <div className="flex panel-soft mb-8 overflow-x-auto hide-scrollbar shrink-0 p-1">
+    <div className="min-h-full bg-[var(--color-bg)] text-[var(--color-text-primary)]">
+      <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
         <button
-          onClick={() => setActiveTab('friends')}
-          className={`relative px-6 py-3 text-sm font-semibold tracking-wide uppercase transition-colors rounded-full ${
-            activeTab === 'friends' ? 'bg-[rgba(217,91,138,0.14)] text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
-          }`}
+          type="button"
+          onClick={() => navigate('/dashboard')}
+          className="hidden md:inline-flex button-quiet px-2"
         >
-          My Friends
-          {friends.length > 0 && (
-            <span className="ml-2 bg-[var(--color-text-primary)] text-[var(--color-bg)] text-xs px-2 py-0.5 rounded-full font-bold">
-              {friends.length}
-            </span>
-          )}
-          {activeTab === 'friends' && (
-            <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-[var(--color-accent)]"></div>
-          )}
+          <ArrowLeft size={16} strokeWidth={1.5} />
+          <span>Back</span>
         </button>
 
-        <button
-          onClick={() => setActiveTab('add')}
-          className={`relative px-6 py-3 text-sm font-semibold tracking-wide uppercase transition-colors rounded-full ${
-            activeTab === 'add' ? 'bg-[rgba(217,91,138,0.14)] text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
-          }`}
-        >
-          Add Friend
-          {activeTab === 'add' && (
-            <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-[var(--color-accent)]"></div>
-          )}
-        </button>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <div className="section-label">Network</div>
+            <h1 className="section-title text-2xl sm:text-3xl mt-0.5">Friends</h1>
+            <p className="section-copy text-sm mt-1">Manage connections, settle balances, and handle requests.</p>
+          </div>
 
-        <button
-          onClick={() => setActiveTab('requests')}
-          className={`relative px-6 py-3 text-sm font-semibold tracking-wide uppercase transition-colors rounded-full ${
-            activeTab === 'requests' ? 'bg-[rgba(217,91,138,0.14)] text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
-          }`}
-        >
-          Requests
-          {incomingRequests.length > 0 && (
-            <span className="ml-2 bg-[var(--color-text-primary)] text-[var(--color-bg)] text-xs px-2 py-0.5 rounded-full font-bold">
-              {incomingRequests.length}
-            </span>
-          )}
-          {activeTab === 'requests' && (
-            <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-[var(--color-accent)]"></div>
-          )}
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => changeTab('add')}
+            className="button-primary self-start sm:self-auto"
+          >
+            <UserPlus size={16} strokeWidth={1.5} />
+            <span>Find friends</span>
+          </button>
+        </div>
 
-      <div className="flex-1">
-        {/* TAB: MY FRIENDS */}
+        {/* Segmented tabs */}
+        <div className="inline-flex w-full sm:w-auto p-1 rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] border border-[var(--color-border)] overflow-x-auto scrollbar-none">
+          {tabs.map((t) => {
+            const active = activeTab === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => changeTab(t.key)}
+                className={`relative flex-1 sm:flex-none px-4 py-2 text-sm font-medium rounded-[calc(var(--radius-sm)-2px)] whitespace-nowrap transition-colors ${
+                  active ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="friends-tab-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 bg-[var(--color-surface-elevated)] rounded-[calc(var(--radius-sm)-2px)] shadow-[var(--shadow-sm)] border border-[var(--color-border)]"
+                  />
+                )}
+                <span className="relative z-10 inline-flex items-center gap-2">
+                  <span>{t.label}</span>
+                  {t.count > 0 && (
+                    <span className="data-number text-xs px-1.5 py-0.5 rounded-[var(--radius-xs)] bg-[var(--color-surface-sunken)] text-[var(--color-text-secondary)]">
+                      {t.count}
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* MY FRIENDS */}
         {activeTab === 'friends' && (
-          <div className="flex flex-col gap-4 animate-fade-in">
+          <div className="space-y-3">
             {loading ? (
-              <p className="text-white/50">Loading...</p>
+              <SkeletonGroup count={3} variant="row" gap="12px" />
             ) : friends.length === 0 ? (
               <EmptyState
                 icon={Users}
-                headline="Add Your First Friend"
-                message="Start tracking shared expenses with friends. Search for their email or name to get connected."
-                primaryCTA="Search Friends"
-                primaryAction={() => setActiveTab('add')}
-                secondaryCTA="Learn More"
+                headline="Add your first friend"
+                message="Search by name or email to connect with people you split bills with."
+                primaryCTA="Find friends"
+                primaryAction={() => changeTab('add')}
+                secondaryCTA="Back to dashboard"
                 secondaryAction={() => navigate('/dashboard')}
               />
             ) : (
-              friends.map(friend => {
-                const friendName = friend.display_name || friend.full_name;
-                const owesYou = balances?.owesYou?.find(b => b.name === friendName)?.amount || 0;
-                const youOwe = balances?.youOwe?.find(b => b.name === friendName)?.amount || 0;
-                const isSettled = owesYou === 0 && youOwe === 0;
+              <div className="divide-y divide-[var(--color-border)] panel overflow-hidden">
+                {friends.map((friend) => {
+                  const friendName = friend.display_name || friend.full_name || friend.email || 'Friend';
+                  const owesYou =
+                    balances?.owesYou?.find((b) => (b.userId && b.userId === friend.id) || b.name === friendName)?.amount || 0;
+                  const youOwe =
+                    balances?.youOwe?.find((b) => (b.userId && b.userId === friend.id) || b.name === friendName)?.amount || 0;
+                  const isSettled = owesYou === 0 && youOwe === 0;
 
-                return (
-                  <div key={friend.friendshipId} onClick={() => navigate(`/friend/${friend.id}`)} className="flex items-center justify-between p-6 panel hover:-translate-y-[1px] transition-all group cursor-pointer">
-                    <div className="flex items-center gap-5 flex-1 min-w-0">
-                      <div className="w-12 h-12 rounded-full panel-soft border border-[var(--color-border)] flex items-center justify-center overflow-hidden shrink-0">
-                        {friend.avatar_url ? (
-                          <img src={friend.avatar_url} alt={friend.full_name} className="w-full h-full object-cover" />
-                        ) : (
-                          <span className="text-xl text-[var(--color-text-primary)] font-medium">
-                            {(friend.display_name || friend.full_name || friend.email).charAt(0).toUpperCase()}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <span className="text-lg text-[var(--color-text-primary)] font-medium block truncate">{friendName}</span>
-                        <div className="flex items-center gap-3 mt-1 flex-wrap">
-                          {isSettled ? (
-                            <span className="text-xs text-[var(--color-success)] uppercase tracking-widest font-medium shrink-0">✓ Settled</span>
-                          ) : youOwe > 0 ? (
-                            <span className="text-xs text-[var(--color-destructive)] font-semibold uppercase tracking-widest shrink-0">You owe ₹{youOwe.toFixed(2)}</span>
+                  return (
+                    <div
+                      key={friend.friendshipId || friend.id}
+                      onClick={() => navigate(`/friend/${friend.id}`)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          navigate(`/friend/${friend.id}`);
+                        }
+                      }}
+                      className="flex items-center justify-between gap-3 p-4 hover:bg-[var(--color-neutral-bg)] cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                        <div className="w-11 h-11 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-sunken)] flex items-center justify-center overflow-hidden shrink-0">
+                          {friend.avatar_url ? (
+                            <img src={friend.avatar_url} alt={friendName} className="w-full h-full object-cover" />
                           ) : (
-                            <span className="text-xs text-[var(--color-success)] font-semibold uppercase tracking-widest shrink-0">Owes you ₹{owesYou.toFixed(2)}</span>
+                            <span className="text-sm font-semibold text-[var(--color-text-primary)]">
+                              {friendName.charAt(0).toUpperCase()}
+                            </span>
                           )}
                         </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-[var(--color-text-primary)] truncate">{friendName}</div>
+                          <div className="mt-1">
+                            <BalanceBadge
+                              type={isSettled ? 'settled' : youOwe > 0 ? 'you_owe' : 'owes_you'}
+                              amount={isSettled ? 0 : youOwe > 0 ? youOwe : owesYou}
+                            />
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                    
-                    <div className="flex items-center gap-2">
-                      {!isSettled && (
-                        <button 
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {!isSettled && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigate(`/friend/${friend.id}`);
+                            }}
+                            className="button-secondary text-xs px-3 py-1.5"
+                          >
+                            Settle
+                          </button>
+                        )}
+                        <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            navigate(`/friend/${friend.id}`);
+                            setRemoveConfirm({ friendshipId: friend.friendshipId, friendName });
                           }}
-                          className={`px-3 py-2 rounded-lg text-xs font-semibold uppercase tracking-wider transition-colors shrink-0 ${youOwe > 0 ? 'bg-[rgba(242,109,143,0.12)] text-[var(--color-destructive)] hover:bg-[rgba(242,109,143,0.18)]' : 'bg-[rgba(46,201,184,0.12)] text-[var(--color-success)] hover:bg-[rgba(46,201,184,0.18)]'}`}
-                          title="Settle Balance"
+                          className="p-2 rounded-[var(--radius-sm)] text-[var(--color-text-muted)] hover:text-[var(--color-negative)] hover:bg-[var(--color-negative-muted)] transition-colors"
+                          aria-label={`Remove ${friendName}`}
                         >
-                          Settle
+                          <Trash2 size={16} strokeWidth={1.5} />
                         </button>
-                      )}
-                      <button 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if(window.confirm(`Remove ${friendName} from friends?`)) {
-                            removeFriend(friend.friendshipId);
-                          }
-                        }}
-                        className="p-3 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-white/5 rounded-full transition-colors"
-                        title="Remove Friend"
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
 
-        {/* TAB: ADD FRIENDS */}
+        {/* ADD FRIEND */}
         {activeTab === 'add' && (
-          <div className="flex flex-col gap-8 animate-fade-in">
-              <div className="relative group">
-              <Search className="absolute left-6 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] group-focus-within:text-[var(--color-text-primary)] transition-colors" size={20} />
-              <input 
-                type="text" 
-                placeholder="Search by email or name..." 
+          <div className="space-y-4">
+            <div className="relative">
+              <Search size={16} strokeWidth={1.5} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
+              <input
+                type="text"
+                aria-label="Search users by email or name"
+                placeholder="Search by name or email…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="field w-full py-5 pl-16 pr-6 text-lg"
-                autoFocus
+                className="field pl-10"
               />
             </div>
 
-            <div className="flex flex-col gap-4">
-              {searching ? (
-                <p className="text-white/50 text-center py-8">Searching...</p>
-              ) : searchQuery.length >= 2 && searchResults.length === 0 ? (
-                <p className="text-white/50 text-center py-8">No users found.</p>
-              ) : (
-                searchResults.filter(u => !currentUser || u.id !== currentUser.id).map(user => {
-                  const isFriend = friends.some(f => f.id === user.id);
-                  const hasOutgoing = outgoingRequests.some(r => r.addressee_id === user.id);
-                  const hasIncoming = incomingRequests.some(r => r.requester_id === user.id);
+            {searching ? (
+              <SkeletonGroup count={2} variant="row" gap="12px" />
+            ) : searchQuery.trim().length >= 2 && searchResults.length === 0 ? (
+              <div className="panel p-8 text-center text-sm text-[var(--color-text-muted)]">
+                No matching users found.
+              </div>
+            ) : searchResults.length > 0 ? (
+              <div className="divide-y divide-[var(--color-border)] panel overflow-hidden">
+                {searchResults
+                  .filter((u) => !currentUser || u.id !== currentUser.id)
+                  .map((person) => {
+                    const isFriend = friends.some((f) => f.id === person.id);
+                    const hasOutgoing = outgoingRequests.some((r) => r.addressee_id === person.id);
+                    const hasIncoming = incomingRequests.some((r) => r.requester_id === person.id);
+                    const personName = person.display_name || person.full_name || person.email;
 
-                  return (
-                  <div key={user.id} className="flex items-center justify-between p-6 bg-brand-graphite/20 border border-border rounded-2xl gap-4">
-                    <div className="flex items-center gap-4 md:gap-5 flex-1 min-w-0">
-                      <div className="w-12 h-12 rounded-full bg-brand-graphite/30 border border-border flex items-center justify-center overflow-hidden shrink-0">
-                        {user.avatar_url ? (
-                          <img src={user.avatar_url} alt={user.full_name} className="w-full h-full object-cover" />
-                        ) : (
-                          <span className="text-xl text-white font-medium" style={{ fontFamily: "var(--font-display)" }}>
-                            {(user.display_name || user.full_name || user.email).charAt(0).toUpperCase()}
+                    return (
+                      <div key={person.id} className="flex items-center justify-between gap-4 p-4">
+                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                          <div className="w-10 h-10 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-sunken)] flex items-center justify-center overflow-hidden shrink-0">
+                            {person.avatar_url ? (
+                              <img src={person.avatar_url} alt={personName} className="w-full h-full object-cover" />
+                            ) : (
+                              <span className="text-sm font-semibold text-[var(--color-text-primary)]">
+                                {personName.charAt(0).toUpperCase()}
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium text-[var(--color-text-primary)] truncate">{personName}</div>
+                            <div className="text-xs text-[var(--color-text-muted)] truncate">{person.email}</div>
+                          </div>
+                        </div>
+
+                        {isFriend ? (
+                          <span className="tag-positive px-2.5 py-1 text-xs font-medium inline-flex items-center gap-1 shrink-0">
+                            <Check size={13} strokeWidth={1.75} />
+                            Friends
                           </span>
+                        ) : hasOutgoing ? (
+                          <span className="tag-neutral px-2.5 py-1 text-xs font-medium inline-flex items-center gap-1 shrink-0">
+                            <Clock size={13} strokeWidth={1.5} />
+                            Sent
+                          </span>
+                        ) : hasIncoming ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const req = incomingRequests.find((r) => r.requester_id === person.id);
+                              if (req) acceptRequest(req.id);
+                              toast.success('Friend request accepted');
+                            }}
+                            className="button-primary text-xs px-3 py-1.5 shrink-0"
+                          >
+                            <UserCheck size={14} strokeWidth={1.5} />
+                            <span>Accept</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleSendRequest(person.id)}
+                            className="button-secondary text-xs px-3 py-1.5 shrink-0"
+                          >
+                            <UserPlus size={14} strokeWidth={1.5} />
+                            <span>Add</span>
+                          </button>
                         )}
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <span className="text-lg text-white font-medium block truncate">{user.display_name || user.full_name}</span>
-                        <span className="text-sm text-white/40 block font-light truncate">{user.email}</span>
+                    );
+                  })}
+              </div>
+            ) : (
+              <div className="panel p-6 text-sm text-[var(--color-text-muted)]">
+                Type at least 2 characters to search for people by name or email.
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* REQUESTS */}
+        {activeTab === 'requests' && (
+          <div className="space-y-6">
+            <div className="space-y-3">
+              <h2 className="text-sm font-medium text-[var(--color-text-secondary)]">
+                Incoming requests ({incomingRequests.length})
+              </h2>
+              {incomingRequests.length === 0 ? (
+                <div className="panel p-6 text-sm text-[var(--color-text-muted)]">No pending incoming requests.</div>
+              ) : (
+                <div className="divide-y divide-[var(--color-border)] panel overflow-hidden">
+                  {incomingRequests.map((req) => {
+                    const p = req.requester;
+                    const pName = p?.display_name || p?.full_name || p?.email || 'User';
+                    return (
+                      <div key={req.id} className="flex items-center justify-between gap-4 p-4">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="w-10 h-10 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-sunken)] flex items-center justify-center overflow-hidden shrink-0">
+                            {p?.avatar_url ? (
+                              <img src={p.avatar_url} alt={pName} className="w-full h-full object-cover" />
+                            ) : (
+                              <span className="text-sm font-semibold text-[var(--color-text-primary)]">{pName.charAt(0).toUpperCase()}</span>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium text-[var(--color-text-primary)] truncate">{pName}</div>
+                            <div className="text-xs text-[var(--color-text-muted)] truncate">{p?.email}</div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              acceptRequest(req.id);
+                              toast.success('Friend request accepted');
+                            }}
+                            className="button-primary p-2"
+                            aria-label="Accept request"
+                          >
+                            <Check size={16} strokeWidth={1.75} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              rejectRequest(req.id);
+                              toast.info('Request declined');
+                            }}
+                            className="button-secondary p-2"
+                            aria-label="Decline request"
+                          >
+                            <X size={16} strokeWidth={1.5} />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                    
-                    {isFriend ? (
-                      <button disabled className="px-6 py-2.5 bg-brand-graphite/30 text-white/50 rounded-full text-sm font-medium cursor-not-allowed flex items-center gap-2">
-                        <Check size={16} />
-                        Friends
-                      </button>
-                    ) : hasOutgoing ? (
-                      <button disabled className="px-6 py-2.5 bg-brand-graphite/30 text-white/50 rounded-full text-sm font-medium cursor-not-allowed flex items-center gap-2">
-                        <Clock size={16} />
-                        Request Sent
-                      </button>
-                    ) : hasIncoming ? (
-                      <button 
-                        onClick={() => {
-                          const req = incomingRequests.find(r => r.requester_id === user.id);
-                          if(req) acceptRequest(req.id);
-                        }}
-                        className="px-6 py-2.5 bg-brand-porcelain text-brand-black rounded-full text-sm font-medium hover:scale-[1.02] transition-transform flex items-center gap-2 shadow-[0_0_20px_rgba(255,255,255,0.1)]"
-                      >
-                        <Check size={16} />
-                        Accept
-                      </button>
-                    ) : (
-                      <button 
-                        onClick={() => handleSendRequest(user.id)}
-                        className="px-6 py-2.5 bg-brand-porcelain text-brand-black rounded-full text-sm font-medium hover:scale-[1.02] transition-transform flex items-center gap-2 shadow-[0_0_20px_rgba(255,255,255,0.1)]"
-                      >
-                        <UserPlus size={16} />
-                        Add
-                      </button>
-                    )}
-                  </div>
-                )})
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              <h2 className="text-sm font-medium text-[var(--color-text-secondary)]">
+                Sent requests ({outgoingRequests.length})
+              </h2>
+              {outgoingRequests.length === 0 ? (
+                <div className="panel p-6 text-sm text-[var(--color-text-muted)]">No pending outgoing requests.</div>
+              ) : (
+                <div className="divide-y divide-[var(--color-border)] panel overflow-hidden">
+                  {outgoingRequests.map((req) => {
+                    const p = req.addressee;
+                    const pName = p?.display_name || p?.full_name || p?.email || 'User';
+                    return (
+                      <div key={req.id} className="flex items-center justify-between gap-4 p-4">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-sunken)] flex items-center justify-center text-xs font-semibold shrink-0">
+                            {pName.charAt(0).toUpperCase()}
+                          </div>
+                          <span className="text-sm font-medium text-[var(--color-text-primary)] truncate">{pName}</span>
+                        </div>
+                        <span className="tag-neutral px-2.5 py-1 text-xs inline-flex items-center gap-1 shrink-0">
+                          <Clock size={12} strokeWidth={1.5} />
+                          Pending
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
           </div>
         )}
-
-        {/* TAB: REQUESTS */}
-        {activeTab === 'requests' && (
-          <div className="flex flex-col gap-12 animate-fade-in">
-            
-            {/* Incoming */}
-            <div>
-              <h3 className="text-sm font-light text-white/40 uppercase tracking-widest mb-6" style={{ fontFamily: "var(--font-body)" }}>Incoming Requests ({incomingRequests.length})</h3>
-              <div className="flex flex-col gap-4">
-                {incomingRequests.length === 0 ? (
-                  <p className="text-white/30 text-sm font-light italic">No pending incoming requests.</p>
-                ) : (
-                  incomingRequests.map(req => {
-                    const profile = req.requester;
-                    return (
-                      <div key={req.id} className="flex items-center justify-between p-6 bg-brand-graphite/20 border border-border rounded-2xl gap-4">
-                        <div className="flex items-center gap-4 md:gap-5 flex-1 min-w-0">
-                          <div className="w-12 h-12 rounded-full bg-brand-graphite/30 border border-border flex items-center justify-center overflow-hidden shrink-0">
-                            {profile?.avatar_url ? (
-                              <img src={profile.avatar_url} alt={profile.full_name} className="w-full h-full object-cover" />
-                            ) : (
-                              <span className="text-xl text-white font-medium" style={{ fontFamily: "var(--font-display)" }}>
-                                {(profile?.display_name || profile?.full_name || profile?.email || '?').charAt(0).toUpperCase()}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <span className="text-lg text-white font-medium block truncate">{profile?.display_name || profile?.full_name}</span>
-                            <span className="text-sm text-white/40 block font-light truncate">{profile?.email}</span>
-                          </div>
-                        </div>
-                        
-                        <div className="flex items-center gap-2">
-                          <button 
-                            onClick={() => acceptRequest(req.id)}
-                            className="p-3 bg-brand-porcelain text-brand-black rounded-full hover:scale-105 transition-transform"
-                            title="Accept"
-                          >
-                            <Check size={18} />
-                          </button>
-                          <button 
-                            onClick={() => rejectRequest(req.id)}
-                            className="p-3 bg-brand-graphite/30 text-white hover:bg-brand-graphite/50 rounded-full transition-colors border border-border"
-                            title="Decline"
-                          >
-                            <X size={18} />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-            {/* Outgoing */}
-            <div>
-              <h3 className="text-sm font-light text-white/40 uppercase tracking-widest mb-6" style={{ fontFamily: "var(--font-body)" }}>Sent Requests ({outgoingRequests.length})</h3>
-              <div className="flex flex-col gap-4">
-                {outgoingRequests.length === 0 ? (
-                  <p className="text-white/30 text-sm font-light italic">No pending outgoing requests.</p>
-                ) : (
-                  outgoingRequests.map(req => {
-                    const profile = req.addressee;
-                    return (
-                      <div key={req.id} className="flex items-center justify-between p-4 bg-transparent border border-border/40 rounded-2xl opacity-70 gap-4">
-                        <div className="flex items-center gap-4 flex-1 min-w-0">
-                          <div className="w-10 h-10 rounded-full bg-brand-graphite/20 border border-border flex items-center justify-center overflow-hidden shrink-0">
-                            {profile?.avatar_url ? (
-                              <img src={profile.avatar_url} alt={profile.full_name} className="w-full h-full object-cover" />
-                            ) : (
-                              <span className="text-lg text-white font-medium" style={{ fontFamily: "var(--font-display)" }}>
-                                {(profile?.display_name || profile?.full_name || profile?.email || '?').charAt(0).toUpperCase()}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <span className="text-white font-medium block truncate">{profile?.display_name || profile?.full_name}</span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 text-white/30 text-sm">
-                          <Clock size={14} />
-                          Pending
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-          </div>
-        )}
-
       </div>
+
+      <ConfirmDialog
+        open={!!removeConfirm}
+        title="Remove friend?"
+        message={`Remove ${removeConfirm?.friendName} from your friends? This will also remove shared expense links.`}
+        confirmLabel="Remove"
+        destructive
+        onConfirm={handleConfirmRemove}
+        onCancel={() => setRemoveConfirm(null)}
+      />
     </div>
   );
 };

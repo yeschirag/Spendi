@@ -1,7 +1,5 @@
-import React from 'react';
 import { ArrowRight } from 'lucide-react';
-
-const formatAmount = (amount) => `₹${Number(amount || 0).toFixed(0)}`;
+import { formatINR } from '../../utils/format';
 
 export const SettlementRibbon = ({
   netAmount = 0,
@@ -9,80 +7,147 @@ export const SettlementRibbon = ({
   youOweList = [],
   owesYouList = [],
   onSettle,
+  compact = false,
   className = '',
 }) => {
   const positive = netAmount >= 0;
-  const netCopy = positive ? 'Money to receive' : 'Money to settle';
-  const primaryList = positive ? owesYouList : youOweList;
-  const secondaryList = positive ? youOweList : owesYouList;
+  const isZero = Math.abs(netAmount) < 0.01 && youOweList.length === 0 && owesYouList.length === 0;
+  const netCopy = isZero
+    ? 'All balances settled'
+    : positive
+    ? 'Money to receive'
+    : 'Money to settle';
 
-  const renderChip = (item, tone) => (
-    <div
-      key={`${item.name}-${item.amount}`}
-      className={`chip ${tone === 'positive' ? 'border-[rgba(46,201,184,0.28)] bg-[rgba(46,201,184,0.08)] text-[var(--color-text-primary)]' : 'border-[rgba(242,109,143,0.28)] bg-[rgba(242,109,143,0.08)] text-[var(--color-text-primary)]'}`}
-    >
-      <span className="truncate max-w-[9rem]">{item.name}</span>
-      <span className="data-number text-[0.78rem] opacity-90">{formatAmount(item.amount)}</span>
-    </div>
-  );
+  const renderChip = (item, semantic) => {
+    const tone = semantic === 'positive' ? 'tag-positive' : 'tag-negative';
+    return (
+      <div
+        key={`${item.userId || item.name}-${item.amount}`}
+        className={`inline-flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs font-medium ${tone}`}
+      >
+        <span className="truncate max-w-[9rem]">{item.name}</span>
+        <span className="data-number text-xs shrink-0">{formatINR(item.amount)}</span>
+      </div>
+    );
+  };
+
+  if (compact) {
+    return (
+      <section
+        className={`panel p-5 space-y-4 ${className}`}
+        aria-label="Settlement summary"
+      >
+        <div className="flex items-center justify-between gap-4 pb-3 border-b border-[var(--color-border)]">
+          <div>
+            <div className="section-label">{netLabel}</div>
+            <div
+              className={`data-number text-2xl mt-0.5 ${
+                isZero
+                  ? 'text-[var(--color-text-primary)]'
+                  : positive
+                  ? 'text-[var(--color-positive)]'
+                  : 'text-[var(--color-negative)]'
+              }`}
+            >
+              {formatINR(Math.abs(netAmount))}
+            </div>
+          </div>
+          <span className={`px-2.5 py-1 text-xs font-medium ${positive ? 'tag-positive' : 'tag-negative'}`}>
+            {netCopy}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <div className="section-label">Owed to you</div>
+            <div className="flex flex-wrap gap-1.5">
+              {owesYouList.length > 0 ? (
+                owesYouList.slice(0, 3).map((item) => renderChip(item, 'positive'))
+              ) : (
+                <span className="text-xs text-[var(--color-text-muted)]">None pending</span>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="section-label">You owe</div>
+            <div className="flex flex-wrap gap-1.5">
+              {youOweList.length > 0 ? (
+                youOweList.slice(0, 3).map((item) => renderChip(item, 'negative'))
+              ) : (
+                <span className="text-xs text-[var(--color-text-muted)]">Nothing owed</span>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
-    <section className={`panel-strong relative overflow-hidden ${className}`}>
-      <div className="absolute inset-0 subtle-grid opacity-30" />
-      <div className="absolute -right-24 top-0 h-56 w-56 rounded-full bg-[rgba(46,201,184,0.10)] blur-3xl" />
-      <div className="absolute -left-20 bottom-0 h-52 w-52 rounded-full bg-[rgba(217,91,138,0.12)] blur-3xl" />
-
-      <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_240px_minmax(0,1fr)] lg:items-stretch p-6 md:p-8">
-        <div className="space-y-3">
-          <div className="section-kicker">{positive ? 'Owed to you' : 'You owe'}</div>
+    <section
+      className={`panel-strong overflow-hidden ${className}`}
+      aria-label="Settlement summary"
+    >
+      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center p-5 sm:p-6">
+        <div className="space-y-2.5 min-w-0">
+          <div className="section-label">Owed to you</div>
           <div className="flex flex-wrap gap-2">
-            {primaryList.length > 0 ? (
-              primaryList.slice(0, 3).map((item) => renderChip(item, 'positive'))
+            {owesYouList.length > 0 ? (
+              owesYouList.slice(0, 4).map((item) => renderChip(item, 'positive'))
             ) : (
-              <div className="chip border-dashed border-[rgba(221,229,244,0.18)] text-[var(--color-text-muted)]">
+              <span className="inline-flex items-center px-3 py-1.5 text-xs text-[var(--color-text-muted)] bg-[var(--color-surface-sunken)] rounded-[var(--radius-xs)]">
                 Nothing pending
-              </div>
+              </span>
             )}
-            {primaryList.length > 3 && (
-              <div className="chip border-[rgba(221,229,244,0.16)] text-[var(--color-text-muted)]">
-                +{primaryList.length - 3} more
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="relative flex min-h-[180px] items-center justify-center px-2">
-          <div className="absolute inset-y-6 left-1/2 w-px -translate-x-1/2 rail-line" />
-          <div className="absolute left-1/2 top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full rail-node shadow-[0_0_0_6px_rgba(255,255,255,0.03)] animate-settlement" />
-          <div className="panel-soft relative z-10 w-full max-w-[220px] px-5 py-5 text-center">
-            <div className="section-kicker">{netLabel}</div>
-            <div className="data-number mt-3 text-4xl md:text-5xl">
-              {formatAmount(Math.abs(netAmount))}
-            </div>
-            <p className="mt-2 text-sm text-[var(--color-text-secondary)]">{netCopy}</p>
-            {onSettle && (
-              <button type="button" onClick={onSettle} className="button-primary mt-4 w-full px-4 py-3 text-sm font-semibold">
-                Settle up
-                <ArrowRight size={16} />
-              </button>
+            {owesYouList.length > 4 && (
+              <span className="inline-flex items-center px-2.5 py-1.5 text-xs text-[var(--color-text-muted)] tag-neutral">
+                +{owesYouList.length - 4} more
+              </span>
             )}
           </div>
         </div>
 
-        <div className="space-y-3 lg:text-right">
-          <div className="section-kicker">{positive ? 'You owe' : 'Settles in'}</div>
-          <div className="flex flex-wrap gap-2 lg:justify-end">
-            {secondaryList.length > 0 ? (
-              secondaryList.slice(0, 3).map((item) => renderChip(item, 'negative'))
+        <div className="flex flex-col items-start md:items-center justify-center md:px-8 md:border-x border-[var(--color-border)] py-3 md:py-1">
+          <div className="section-label">{netLabel}</div>
+          <div
+            className={`data-number mt-1 text-3xl sm:text-4xl ${
+              isZero
+                ? 'text-[var(--color-text-primary)]'
+                : positive
+                ? 'text-[var(--color-positive)]'
+                : 'text-[var(--color-negative)]'
+            }`}
+          >
+            {formatINR(Math.abs(netAmount))}
+          </div>
+          <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{netCopy}</p>
+          {onSettle && (
+            <button
+              type="button"
+              onClick={onSettle}
+              className="button-secondary mt-3 text-xs px-3.5 py-2"
+            >
+              <span>Review balances</span>
+              <ArrowRight size={14} strokeWidth={1.5} />
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-2.5 min-w-0 md:text-right">
+          <div className="section-label">You owe</div>
+          <div className="flex flex-wrap gap-2 md:justify-end">
+            {youOweList.length > 0 ? (
+              youOweList.slice(0, 4).map((item) => renderChip(item, 'negative'))
             ) : (
-              <div className="chip border-dashed border-[rgba(221,229,244,0.18)] text-[var(--color-text-muted)]">
-                No action needed
-              </div>
+              <span className="inline-flex items-center px-3 py-1.5 text-xs text-[var(--color-text-muted)] bg-[var(--color-surface-sunken)] rounded-[var(--radius-xs)]">
+                All clear
+              </span>
             )}
-            {secondaryList.length > 3 && (
-              <div className="chip border-[rgba(221,229,244,0.16)] text-[var(--color-text-muted)]">
-                +{secondaryList.length - 3} more
-              </div>
+            {youOweList.length > 4 && (
+              <span className="inline-flex items-center px-2.5 py-1.5 text-xs text-[var(--color-text-muted)] tag-neutral">
+                +{youOweList.length - 4} more
+              </span>
             )}
           </div>
         </div>

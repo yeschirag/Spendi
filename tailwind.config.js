@@ -1,6 +1,5 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  darkMode: ["class"],
   content: [
     './pages/**/*.{js,jsx}',
     './components/**/*.{js,jsx}',
@@ -10,79 +9,62 @@ export default {
   theme: {
     container: {
       center: true,
-      padding: "2rem",
+      padding: '1.5rem',
       screens: {
-        "2xl": "1400px",
+        '2xl': '1280px',
       },
     },
     extend: {
       colors: {
-        brand: {
-          porcelain: "#F5F1E8",
-          charcoal: "#8A94B4",
-          black: "#10172B",
-          graphite: "#1A2B52",
-          cinnabar: "#D95B8A",
-        },
-        tide: "#2EC9B8",
-        mango: "#F4B54A",
-        haze: "#DDE5F4",
-        border: "hsl(var(--border))",
-        input: "hsl(var(--input))",
-        ring: "hsl(var(--ring))",
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
+        border: 'var(--color-border)',
+        input: 'var(--color-border-strong)',
+        ring: 'var(--color-accent)',
+        background: 'var(--color-bg)',
+        foreground: 'var(--color-text-primary)',
         primary: {
-          DEFAULT: "hsl(var(--primary))",
-          foreground: "hsl(var(--primary-foreground))",
+          DEFAULT: 'var(--color-accent)',
+          foreground: '#ffffff',
         },
         secondary: {
-          DEFAULT: "hsl(var(--secondary))",
-          foreground: "hsl(var(--secondary-foreground))",
+          DEFAULT: 'var(--color-surface-sunken)',
+          foreground: 'var(--color-text-primary)',
         },
         destructive: {
-          DEFAULT: "hsl(var(--destructive))",
-          foreground: "hsl(var(--destructive-foreground))",
+          DEFAULT: 'var(--color-destructive)',
+          foreground: '#ffffff',
         },
         muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))",
+          DEFAULT: 'var(--color-surface-sunken)',
+          foreground: 'var(--color-text-muted)',
         },
         accent: {
-          DEFAULT: "hsl(var(--accent))",
-          foreground: "hsl(var(--accent-foreground))",
+          DEFAULT: 'var(--color-accent)',
+          foreground: '#ffffff',
         },
         popover: {
-          DEFAULT: "hsl(var(--popover))",
-          foreground: "hsl(var(--popover-foreground))",
+          DEFAULT: 'var(--color-surface)',
+          foreground: 'var(--color-text-primary)',
         },
         card: {
-          DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))",
+          DEFAULT: 'var(--color-surface)',
+          foreground: 'var(--color-text-primary)',
         },
       },
       borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        lg: 'var(--radius-lg)',
+        md: 'var(--radius-md)',
+        sm: 'var(--radius-sm)',
+        xs: 'var(--radius-xs)',
       },
       fontFamily: {
-        display: "var(--font-display)",
-        body: "var(--font-body)",
-        mono: "var(--font-mono)",
+        display: 'var(--font-display)',
+        body: 'var(--font-body)',
+        mono: 'var(--font-mono)',
       },
-      keyframes: {
-        "fade-rise": {
-          "0%": { opacity: 0, transform: "translateY(24px)" },
-          "100%": { opacity: 1, transform: "translateY(0)" },
-        },
-      },
-      animation: {
-        "fade-rise": "fade-rise 0.8s ease-out both",
-        "fade-rise-delay": "fade-rise 0.8s ease-out 0.2s both",
-        "fade-rise-delay-2": "fade-rise 0.8s ease-out 0.4s both",
+      transitionTimingFunction: {
+        spendi: 'cubic-bezier(0.22, 1, 0.36, 1)',
       },
     },
   },
   plugins: [],
-}
+};
