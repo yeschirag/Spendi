@@ -1,156 +1,204 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useFriends } from '../context/FriendContext';
 import { useAppContext } from '../context/AppContext';
-import { ArrowLeft, Receipt, CheckCircle, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Receipt, CheckCircle2, Plus } from 'lucide-react';
 import { CategoryIcon } from '../utils/icons';
+import { formatINR, formatDate } from '../utils/format';
+import { recordSettlement } from '../services/settlement';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { useToast } from '../components/ui/toast-context';
 
 export const FriendDetailsPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { friends } = useFriends();
-  const { expenses, balances } = useAppContext();
+  const toast = useToast();
+  const { friends = [] } = useFriends();
+  const { expenses = [], balances, user, refreshData } = useAppContext();
 
-  const friend = friends.find(f => f.id === id);
+  const [confirmSettle, setConfirmSettle] = useState(false);
+  const [settling, setSettling] = useState(false);
 
-  // Filter expenses that involve this friend
+  const friend = friends.find((f) => f.id === id);
+
   const mutualExpenses = useMemo(() => {
     if (!friend) return [];
     const friendName = friend.display_name || friend.full_name;
-    return expenses.filter(exp => 
-      exp.paidBy === friendName || 
-      (exp.splitWith && exp.splitWith.includes(friendName))
-    ).sort((a, b) => new Date(b.date) - new Date(a.date));
+    return expenses
+      .filter(
+        (exp) =>
+          exp.paidBy === friendName ||
+          (exp.splitWith && exp.splitWith.includes(friendName))
+      )
+      .sort((a, b) => new Date(b.date) - new Date(a.date));
   }, [expenses, friend]);
 
   if (!friend) {
     return (
-      <div className="flex-1 p-6 flex flex-col items-center justify-center min-h-screen text-white/50">
-        <p>Friend not found or loading...</p>
-        <button onClick={() => navigate('/friends')} className="mt-4 text-white underline">Go back</button>
+      <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center">
+        <p className="text-sm text-[var(--color-text-muted)] mb-4">Friend not found or still loading.</p>
+        <button type="button" onClick={() => navigate('/friends')} className="button-secondary">
+          Back to friends
+        </button>
       </div>
     );
   }
 
-  const friendName = friend.display_name || friend.full_name;
-  
-  // Calculate balance with this specific friend
-  const owesYou = balances?.owesYou?.find(b => b.name === friendName)?.amount || 0;
-  const youOwe = balances?.youOwe?.find(b => b.name === friendName)?.amount || 0;
-  
+  const friendName = friend.display_name || friend.full_name || friend.email || 'Friend';
+
+  const owesYou =
+    balances?.owesYou?.find((b) => (b.userId && b.userId === friend.id) || b.name === friendName)?.amount || 0;
+  const youOwe =
+    balances?.youOwe?.find((b) => (b.userId && b.userId === friend.id) || b.name === friendName)?.amount || 0;
   const isSettled = owesYou === 0 && youOwe === 0;
 
+  const handleConfirmSettle = async () => {
+    if (!user?.id || isSettled) return;
+    setSettling(true);
+    try {
+      const amount = youOwe > 0 ? youOwe : owesYou;
+      await recordSettlement({
+        groupId: null,
+        payerId: youOwe > 0 ? user.id : friend.id,
+        payeeId: youOwe > 0 ? friend.id : user.id,
+        amount,
+      });
+      await refreshData();
+      setConfirmSettle(false);
+      toast.success('Settlement recorded');
+    } catch (err) {
+      console.error(err);
+      toast.error('Could not record settlement');
+    } finally {
+      setSettling(false);
+    }
+  };
+
   return (
-    <div className="flex-1 p-6 md:p-16 max-w-5xl mx-auto w-full bg-transparent min-h-[100dvh] pb-32 animate-fade-in">
-      <button 
-        onClick={() => navigate('/friends')}
-        className="hidden md:flex items-center gap-2 text-white/50 hover:text-white transition-colors mb-12 text-sm uppercase tracking-widest font-medium w-fit"
-        style={{ fontFamily: "'Inter', sans-serif" }}
-      >
-        <ArrowLeft size={16} />
-        Back to Network
-      </button>
+    <div className="min-h-full bg-[var(--color-bg)] text-[var(--color-text-primary)]">
+      <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+        <button
+          type="button"
+          onClick={() => navigate('/friends')}
+          className="hidden md:inline-flex button-quiet px-2"
+        >
+          <ArrowLeft size={16} strokeWidth={1.5} />
+          <span>Back</span>
+        </button>
 
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-8 mb-16">
-        <div className="flex items-center gap-6">
-          <div className="w-20 h-20 md:w-24 md:h-24 rounded-full bg-brand-graphite/20 border border-border flex items-center justify-center overflow-hidden shrink-0 shadow-2xl">
-            {friend.avatar_url ? (
-              <img src={friend.avatar_url} alt={friendName} className="w-full h-full object-cover" />
-            ) : (
-              <span className="text-4xl text-white font-medium" style={{ fontFamily: "'Instrument Serif', serif" }}>
-                {friendName.charAt(0).toUpperCase()}
-              </span>
-            )}
-          </div>
-          <div>
-            <h1 className="text-5xl md:text-6xl text-white font-normal tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>
-              {friendName}
-            </h1>
-            <p className="text-white/40 mt-2 font-light tracking-wide">{friend.email}</p>
-          </div>
-        </div>
-
-        <div className="p-6 md:p-8 rounded-3xl bg-brand-graphite/20 border border-border flex-shrink-0 w-full md:w-auto text-center md:text-right">
-          <p className="text-xs text-white/40 uppercase tracking-widest font-medium mb-2">Settlement Status</p>
-          {isSettled ? (
-            <div className="flex flex-col items-center md:items-end gap-3">
-              <div className="flex items-center gap-2">
-                <CheckCircle size={20} className="text-green-400" />
-                <p className="text-xl text-green-400 font-semibold" style={{ fontFamily: "'Inter', sans-serif" }}>All Settled</p>
-              </div>
-              <p className="text-sm text-white/50 font-light">No outstanding balance</p>
+        {/* Friend summary header */}
+        <section className="panel-strong p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="w-16 h-16 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-surface-sunken)] flex items-center justify-center overflow-hidden shrink-0">
+              {friend.avatar_url ? (
+                <img src={friend.avatar_url} alt={friendName} className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-xl font-semibold text-[var(--color-text-primary)]">
+                  {friendName.charAt(0).toUpperCase()}
+                </span>
+              )}
             </div>
-          ) : youOwe > 0 ? (
-            <div className="flex flex-col items-center md:items-end gap-3">
-              <p className="text-3xl text-red-400 font-semibold tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>
-                ₹{youOwe.toFixed(2)}
-              </p>
-              <div className="flex items-center gap-2 text-white/60">
-                <AlertCircle size={16} />
-                <span className="text-xs font-medium uppercase tracking-wider">You owe</span>
+            <div className="min-w-0">
+              <h1 className="section-title text-2xl sm:text-3xl truncate">{friendName}</h1>
+              <p className="text-sm text-[var(--color-text-muted)] truncate mt-0.5">{friend.email}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row md:flex-col items-start sm:items-center md:items-end justify-between gap-3 pt-4 md:pt-0 border-t md:border-t-0 border-[var(--color-border)] shrink-0">
+            {isSettled ? (
+              <div className="flex items-center gap-2 text-sm font-medium text-[var(--color-positive)]">
+                <CheckCircle2 size={18} strokeWidth={1.5} />
+                <span>All settled</span>
               </div>
-              <button 
+            ) : (
+              <div className="md:text-right">
+                <div className="section-label">{youOwe > 0 ? 'You owe' : 'They owe you'}</div>
+                <div
+                  className={`data-number text-2xl sm:text-3xl mt-0.5 ${
+                    youOwe > 0 ? 'text-[var(--color-negative)]' : 'text-[var(--color-positive)]'
+                  }`}
+                >
+                  {formatINR(youOwe > 0 ? youOwe : owesYou)}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              {!isSettled && (
+                <button
+                  type="button"
+                  disabled={settling}
+                  onClick={() => setConfirmSettle(true)}
+                  className="button-primary text-xs px-3.5 py-2"
+                >
+                  {youOwe > 0 ? 'Mark as paid' : 'Mark as received'}
+                </button>
+              )}
+              <button
+                type="button"
                 onClick={() => navigate('/add-expense')}
-                className="mt-2 px-4 py-2 bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-red-300 hover:text-red-200 rounded-lg text-xs font-semibold transition-colors"
+                className="button-secondary text-xs px-3.5 py-2"
               >
-                Settle Now
+                <Plus size={14} strokeWidth={1.5} />
+                <span>Add split</span>
               </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Mutual Expenses */}
+        <section className="space-y-3">
+          <h2 className="section-title text-lg">Mutual expenses</h2>
+
+          {mutualExpenses.length === 0 ? (
+            <div className="panel p-10 text-center space-y-2">
+              <Receipt size={28} strokeWidth={1.5} className="mx-auto text-[var(--color-text-muted)]" />
+              <p className="text-sm font-medium text-[var(--color-text-primary)]">No mutual expenses yet</p>
+              <p className="text-xs text-[var(--color-text-muted)]">Add a shared bill involving {friendName} to see it here.</p>
             </div>
           ) : (
-            <div className="flex flex-col items-center md:items-end gap-3">
-              <p className="text-3xl text-green-400 font-semibold tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>
-                ₹{owesYou.toFixed(2)}
-              </p>
-              <div className="flex items-center gap-2 text-white/60">
-                <AlertCircle size={16} />
-                <span className="text-xs font-medium uppercase tracking-wider">They owe</span>
-              </div>
-              <button 
-                onClick={() => navigate('/add-expense')}
-                className="mt-2 px-4 py-2 bg-green-500/20 hover:bg-green-500/30 border border-green-500/40 text-green-300 hover:text-green-200 rounded-lg text-xs font-semibold transition-colors"
-              >
-                Request Payment
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="mb-8">
-        <h2 className="text-2xl text-white font-normal tracking-tight mb-6" style={{ fontFamily: "'Instrument Serif', serif" }}>
-          Mutual Expenses
-        </h2>
-        
-        {mutualExpenses.length === 0 ? (
-          <div className="text-center py-20 border border-border rounded-3xl bg-brand-graphite/20">
-            <Receipt size={40} className="mx-auto text-white/20 mb-4" />
-            <p className="text-white/40 font-light tracking-wide">No mutual expenses found.</p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-4">
-            {mutualExpenses.map((expense) => (
-              <div key={expense.id} onClick={() => navigate(`/edit-expense/${expense.id}`)} className="group flex items-center justify-between p-6 rounded-3xl bg-brand-graphite/25 border border-border/40 hover:border-border hover:bg-brand-graphite/45 transition-all cursor-pointer">
-                <div className="flex items-center gap-6 flex-1 min-w-0">
-                  <div className="w-12 h-12 shrink-0 rounded-2xl bg-brand-graphite/30 flex items-center justify-center border border-border">
-                    <CategoryIcon slug={expense.category} className="text-white/80 w-6 h-6" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-2xl text-white font-normal mb-1 truncate" style={{ fontFamily: "'Instrument Serif', serif" }}>{expense.title}</h4>
-                    <div className="flex items-center gap-2 text-xs text-white/40 font-light uppercase tracking-wide">
-                      <span>{new Date(expense.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
-                      <span className="w-1 h-1 rounded-full bg-white/20"></span>
-                      <span>Paid by {expense.paidBy}</span>
+            <div className="divide-y divide-[var(--color-border)] panel overflow-hidden">
+              {mutualExpenses.map((expense) => (
+                <button
+                  key={expense.id}
+                  type="button"
+                  onClick={() => navigate(`/edit-expense/${expense.id}`)}
+                  className="w-full flex items-center justify-between gap-4 p-4 text-left hover:bg-[var(--color-neutral-bg)] transition-colors"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <div className="w-10 h-10 shrink-0 rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] flex items-center justify-center text-[var(--color-text-muted)]">
+                      <CategoryIcon slug={expense.category} size={16} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-[var(--color-text-primary)] truncate">{expense.title}</div>
+                      <div className="text-xs text-[var(--color-text-muted)] mt-0.5 truncate">
+                        {formatDate(expense.date)} · Paid by {expense.paidBy}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="text-3xl text-white font-normal tracking-tight pl-4" style={{ fontFamily: "'Instrument Serif', serif" }}>
-                  ₹{expense.amount.toFixed(0)}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+                  <div className="data-number text-sm text-[var(--color-text-primary)] shrink-0">
+                    {formatINR(expense.amount)}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
+
+      <ConfirmDialog
+        open={confirmSettle}
+        title="Record settlement?"
+        message={
+          youOwe > 0
+            ? `Confirm that you paid ${formatINR(youOwe)} to ${friendName}.`
+            : `Confirm that ${friendName} paid you ${formatINR(owesYou)}.`
+        }
+        confirmLabel={settling ? 'Recording…' : 'Confirm'}
+        destructive={false}
+        onConfirm={handleConfirmSettle}
+        onCancel={() => setConfirmSettle(false)}
+      />
     </div>
   );
 };

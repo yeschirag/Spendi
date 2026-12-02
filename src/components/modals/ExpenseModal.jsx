@@ -1,44 +1,48 @@
-import React, { useState } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { useAppContext } from '../../context/AppContext';
-import { X } from 'lucide-react';
+import { X, ChevronDown, Check } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { CategoryModal } from './CategoryModal';
 import { useAuth } from '../../context/AuthContext';
+import { addCustomCategory } from '../../services/db';
+import { useToast } from '../ui/toast-context';
 
 export const ExpenseModal = ({ onClose }) => {
   const { user } = useAuth();
-  const { friends, groups, categories: contextCategories, addExpense } = useAppContext();
-  
+  const { friends = [], groups = [], categories: contextCategories = [], addExpense, refreshData } = useAppContext();
+  const toast = useToast();
+
+  const [searchParams] = useSearchParams();
+  const groupIdFromParams = searchParams.get('group') || '';
+
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [category, setCategory] = useState('food');
-  const [searchParams] = useSearchParams();
-  const [groupId, setGroupId] = useState(searchParams.get('group') || '');
+  const [groupId, setGroupId] = useState(groupIdFromParams);
   const [paidBy, setPaidBy] = useState('You');
   const [splitWith, setSplitWith] = useState(['You']);
-
-  React.useEffect(() => {
-    setSplitWith(['You']);
-    setPaidBy('You');
-  }, [groupId]);
-
-  const handleSplitWithChange = (friend) => {
-    setSplitWith((prev) => 
-      prev.includes(friend) 
-        ? prev.filter((f) => f !== friend) 
-        : [...prev, friend]
-    );
-  };
-
-  const selectedGroup = groups.find(g => g.id === groupId);
-  const availableFriends = selectedGroup 
-    ? selectedGroup.group_members
-        .filter(m => m.user_id !== user?.id)
-        .map(m => m.profiles.display_name || m.profiles.full_name || m.profiles.email)
-    : friends;
-
   const [showCategoryModal, setShowCategoryModal] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !showCategoryModal) onClose?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, showCategoryModal]);
+
+  const selectedGroup = useMemo(() => groups.find((g) => g.id === groupId), [groups, groupId]);
+  const availableFriends = useMemo(
+    () =>
+      selectedGroup
+        ? selectedGroup.group_members
+            .filter((m) => m.user_id !== user?.id)
+            .map((m) => m.profiles.display_name || m.profiles.full_name || m.profiles.email)
+        : friends,
+    [selectedGroup, friends, user]
+  );
 
   const handleCategoryChange = (e) => {
     if (e.target.value === 'ADD_NEW') {
@@ -50,141 +54,235 @@ export const ExpenseModal = ({ onClose }) => {
 
   const handleCreateCategory = async (newCategory) => {
     try {
-      const db = await import('../../services/db');
-      const created = await db.addCustomCategory(newCategory.name, newCategory.icon, newCategory.color);
-      const { refreshData } = useAppContext();
+      const created = await addCustomCategory(newCategory.name, newCategory.icon, newCategory.color);
       if (refreshData) await refreshData();
       setCategory(created.slug);
-    } catch (err) {
-      console.error(err);
+      toast.success('Category created');
+    } catch {
+      toast.error('Failed to create category');
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSplitWithChange = (friend) => {
+    setSplitWith((prev) =>
+      prev.includes(friend) ? prev.filter((f) => f !== friend) : [...prev, friend]
+    );
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!title || !amount || splitWith.length === 0) return;
-    
-    addExpense({
+
+    await addExpense({
       title,
       amount: parseFloat(amount),
       date,
       category,
       paidBy,
       splitWith,
-      groupId: groupId || null
+      groupId: groupId || null,
     });
-    
+
+    toast.success('Expense added');
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
-      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose}></div>
-      <div className="relative w-full max-w-lg glass-card rounded-[2rem] shadow-2xl flex flex-col max-h-[90vh] animate-fade-rise">
-        
-        <div className="flex items-center justify-between p-8 border-b border-border shrink-0">
-          <h3 className="text-4xl font-normal text-white" style={{ fontFamily: "'Instrument Serif', serif" }}>Add Expense.</h3>
-          <button className="w-10 h-10 flex items-center justify-center rounded-full bg-brand-graphite/40 hover:bg-brand-graphite/80 border border-border/30 text-white/50 hover:text-white transition-colors" onClick={onClose}>
-            <X size={20} />
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 overscroll-contain">
+      <div className="absolute inset-0 bg-[#1F1B16]/45" onClick={onClose} aria-hidden="true" />
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-add-expense-title"
+        initial={{ opacity: 0, scale: 0.97, y: 6 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        className="relative w-full max-w-lg panel-strong flex flex-col max-h-[90vh] overflow-hidden"
+      >
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--color-border)] shrink-0">
+          <h3 id="modal-add-expense-title" className="section-title text-lg">Add expense</h3>
+          <button
+            type="button"
+            className="p-1.5 rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)] transition-colors"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <X size={18} strokeWidth={1.5} />
           </button>
         </div>
-        
-        <form onSubmit={handleSubmit} className="p-8 flex flex-col gap-6 overflow-y-auto" style={{ fontFamily: "'Inter', sans-serif" }}>
-          
-          <div className="flex flex-col gap-2">
-            <label htmlFor="expenseTitle" className="text-sm font-light text-white/50 tracking-wide uppercase">Title</label>
-            <input type="text" id="expenseTitle" placeholder="e.g., Dinner at the Ritz" required value={title} onChange={(e) => setTitle(e.target.value)} className="w-full bg-brand-black border border-border rounded-xl px-5 py-4 text-white placeholder:text-white/20 focus:outline-none focus:border-brand-porcelain transition-colors" />
+
+        <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-4 overflow-y-auto">
+          <div className="space-y-1.5">
+            <label htmlFor="expenseTitle" className="block text-sm font-medium text-[var(--color-text-primary)]">
+              Description
+            </label>
+            <input
+              type="text"
+              id="expenseTitle"
+              placeholder="Dinner, groceries, fuel"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="field"
+            />
           </div>
 
-          <div className="flex flex-col gap-2">
-            <label htmlFor="expenseAmount" className="text-sm font-light text-white/50 tracking-wide uppercase">Amount (₹)</label>
-            <input type="number" id="expenseAmount" placeholder="0.00" step="0.01" min="0" required value={amount} onChange={(e) => setAmount(e.target.value)} className="w-full bg-brand-black border border-border rounded-xl px-5 py-4 text-white placeholder:text-white/20 focus:outline-none focus:border-brand-porcelain transition-colors text-xl font-medium" />
+          <div className="space-y-1.5">
+            <label htmlFor="expenseAmount" className="block text-sm font-medium text-[var(--color-text-primary)]">
+              Amount (₹)
+            </label>
+            <input
+              type="number"
+              id="expenseAmount"
+              placeholder="0.00"
+              step="0.01"
+              min="0"
+              required
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="field data-number text-xl"
+            />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="flex flex-col gap-2">
-              <label htmlFor="expenseDate" className="text-sm font-light text-white/50 tracking-wide uppercase">Date</label>
-              <input type="date" id="expenseDate" value={date} onChange={(e) => setDate(e.target.value)} className="w-full bg-brand-black border border-border rounded-xl px-5 py-4 text-white focus:outline-none focus:border-brand-porcelain transition-colors [color-scheme:dark]" />
-            </div>
-            
-            <div className="flex flex-col gap-2">
-              <label htmlFor="expenseCategory" className="text-sm font-light text-white/50 tracking-wide uppercase">Category</label>
-              <select id="expenseCategory" value={category} onChange={handleCategoryChange} className="w-full bg-brand-black border border-border rounded-xl px-5 py-4 text-white focus:outline-none focus:border-brand-porcelain transition-colors">
-                {(contextCategories && contextCategories.length > 0) ? contextCategories.map(c => (
-                  <option key={c.id} value={c.slug} className="bg-brand-black text-white">{c.name}</option>
-                )) : (
-                  <>
-                    <option value="food" className="bg-brand-black text-white">Food & Drinks</option>
-                    <option value="transport" className="bg-brand-black text-white">Transport</option>
-                    <option value="shopping" className="bg-brand-black text-white">Shopping</option>
-                    <option value="entertainment" className="bg-brand-black text-white">Entertainment</option>
-                    <option value="bills" className="bg-brand-black text-white">Bills & Utilities</option>
-                    <option value="other" className="bg-brand-black text-white">Other</option>
-                  </>
-                )}
-                <option value="ADD_NEW" className="bg-brand-black text-white font-medium">+ Add Custom Category</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <label htmlFor="expenseGroup" className="text-sm font-light text-white/50 tracking-wide uppercase">Group / Trip (Optional)</label>
-            <select id="expenseGroup" value={groupId} onChange={(e) => setGroupId(e.target.value)} className="w-full bg-brand-black border border-border rounded-xl px-5 py-4 text-white focus:outline-none focus:border-brand-porcelain transition-colors">
-              <option value="" className="bg-brand-black text-white">None (Personal / Friends)</option>
-              {groups.map(g => (
-                <option key={g.id} value={g.id} className="bg-brand-black text-white">{g.name}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <label htmlFor="expensePaidBy" className="text-sm font-light text-white/50 tracking-wide uppercase">Paid By</label>
-            <select id="expensePaidBy" value={paidBy} onChange={(e) => setPaidBy(e.target.value)} className="w-full bg-brand-black border border-border rounded-xl px-5 py-4 text-white focus:outline-none focus:border-brand-porcelain transition-colors">
-              <option value="You" className="bg-brand-black text-white">You</option>
-              {availableFriends.map(friend => <option key={friend} value={friend} className="bg-brand-black text-white">{friend}</option>)}
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-3">
-            <label className="text-sm font-light text-white/50 tracking-wide uppercase">Split With</label>
-            <div className="flex flex-wrap gap-3">
-              <label className="flex items-center gap-3 cursor-pointer group bg-brand-graphite/25 px-4 py-2.5 rounded-full border border-border/50 hover:border-border transition-all">
-                <div className={`w-4 h-4 rounded-sm flex items-center justify-center border transition-colors ${splitWith.includes('You') ? 'bg-brand-porcelain border-brand-porcelain text-brand-black' : 'bg-transparent border-border text-transparent'}`}>
-                  <svg viewBox="0 0 14 14" fill="none" className="w-3 h-3" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="2.5 7 5.5 10 11.5 3"></polyline></svg>
-                </div>
-                <input type="checkbox" value="You" checked={splitWith.includes('You')} onChange={() => handleSplitWithChange('You')} className="sr-only" />
-                <span className="text-sm text-white/80 group-hover:text-white transition-colors">You</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label htmlFor="expenseDate" className="block text-sm font-medium text-[var(--color-text-primary)]">
+                Date
               </label>
-              
-              {availableFriends.map(friend => (
-                <label key={friend} className="flex items-center gap-3 cursor-pointer group bg-brand-graphite/25 px-4 py-2.5 rounded-full border border-border/50 hover:border-border transition-all">
-                  <div className={`w-4 h-4 rounded-sm flex items-center justify-center border transition-colors ${splitWith.includes(friend) ? 'bg-brand-porcelain border-brand-porcelain text-brand-black' : 'bg-transparent border-border text-transparent'}`}>
-                    <svg viewBox="0 0 14 14" fill="none" className="w-3 h-3" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="2.5 7 5.5 10 11.5 3"></polyline></svg>
-                  </div>
-                  <input type="checkbox" value={friend} checked={splitWith.includes(friend)} onChange={() => handleSplitWithChange(friend)} className="sr-only" />
-                  <span className="text-sm text-white/80 group-hover:text-white transition-colors">{friend}</span>
-                </label>
-              ))}
+              <input
+                type="date"
+                id="expenseDate"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="field"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="expenseCategory" className="block text-sm font-medium text-[var(--color-text-primary)]">
+                Category
+              </label>
+              <div className="relative">
+                <select
+                  id="expenseCategory"
+                  value={category}
+                  onChange={handleCategoryChange}
+                  className="field appearance-none pr-9 cursor-pointer"
+                >
+                  {contextCategories.length > 0 ? (
+                    contextCategories.map((c) => (
+                      <option key={c.id} value={c.slug}>
+                        {c.name}
+                      </option>
+                    ))
+                  ) : (
+                    <>
+                      <option value="food">Food &amp; Drinks</option>
+                      <option value="transport">Transport</option>
+                      <option value="shopping">Shopping</option>
+                      <option value="entertainment">Entertainment</option>
+                      <option value="bills">Bills &amp; Utilities</option>
+                      <option value="other">Other</option>
+                    </>
+                  )}
+                  <option value="ADD_NEW">+ Add custom category</option>
+                </select>
+                <ChevronDown size={15} strokeWidth={1.5} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-4 mt-6 shrink-0">
-            <button type="button" className="px-6 py-3 rounded-full text-sm font-medium text-white/50 hover:text-white hover:bg-brand-graphite/40 transition-all" onClick={onClose}>Cancel</button>
-            <button type="submit" className="px-8 py-3 rounded-full text-sm font-medium bg-brand-porcelain text-brand-black hover:scale-[1.02] transition-all shadow-xl">Add Expense</button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label htmlFor="expenseGroup" className="block text-sm font-medium text-[var(--color-text-primary)]">
+                Group
+              </label>
+              <div className="relative">
+                <select
+                  id="expenseGroup"
+                  value={groupId}
+                  onChange={(e) => setGroupId(e.target.value)}
+                  className="field appearance-none pr-9 cursor-pointer"
+                >
+                  <option value="">Personal (no group)</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={15} strokeWidth={1.5} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="expensePaidBy" className="block text-sm font-medium text-[var(--color-text-primary)]">
+                Paid by
+              </label>
+              <div className="relative">
+                <select
+                  id="expensePaidBy"
+                  value={paidBy}
+                  onChange={(e) => setPaidBy(e.target.value)}
+                  className="field appearance-none pr-9 cursor-pointer"
+                >
+                  <option value="You">You</option>
+                  {availableFriends.map((friend) => (
+                    <option key={friend} value={friend}>
+                      {friend}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={15} strokeWidth={1.5} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
+              </div>
+            </div>
           </div>
-          
+
+          <div className="space-y-2">
+            <span className="block text-sm font-medium text-[var(--color-text-primary)]">Split with</span>
+            <div className="flex flex-wrap gap-2">
+              {['You', ...availableFriends].map((person) => {
+                const checked = splitWith.includes(person);
+                return (
+                  <label
+                    key={person}
+                    className={`chip cursor-pointer ${checked ? 'chip-active' : ''}`}
+                  >
+                    <input
+                      type="checkbox"
+                      value={person}
+                      checked={checked}
+                      onChange={() => handleSplitWithChange(person)}
+                      className="sr-only"
+                    />
+                    {checked && <Check size={13} strokeWidth={2} />}
+                    <span>{person}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-2">
+            <button type="button" className="button-secondary" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="button-primary">
+              Save expense
+            </button>
+          </div>
         </form>
-      </div>
-      
-      {showCategoryModal && (
-        <CategoryModal 
-          onClose={() => {
-            setShowCategoryModal(false);
-            if (category === 'ADD_NEW') setCategory('food');
-          }} 
-          onSubmit={handleCreateCategory} 
-        />
-      )}
+
+        {showCategoryModal && (
+          <CategoryModal
+            onClose={() => {
+              setShowCategoryModal(false);
+              if (category === 'ADD_NEW') setCategory('food');
+            }}
+            onSubmit={handleCreateCategory}
+          />
+        )}
+      </motion.div>
     </div>
   );
 };

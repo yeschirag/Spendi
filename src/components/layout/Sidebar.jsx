@@ -1,16 +1,31 @@
-import React from 'react';
+import { useEffect } from 'react';
 import { useAppContext } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { LayoutDashboard, Receipt, UserPlus, Users, History, Settings, Info, LogOut, LogIn, X } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { LayoutDashboard, Receipt, UserPlus, Users, History, Settings, LogOut, LogIn, X } from 'lucide-react';
+import { SpendiLogo } from '../ui/SpendiLogo';
 
 export const Sidebar = ({ isOpen, onClose }) => {
   const { user } = useAppContext() || { user: null };
-  const { logout } = useAuth();
+  const { logout, profile } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const isActive = (path) => location.pathname === path;
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  const isActive = (path) => {
+    if (path === '/groups') return location.pathname === '/groups' || location.pathname.startsWith('/group/');
+    if (path === '/friends') return location.pathname === '/friends' || location.pathname.startsWith('/friend/');
+    return location.pathname === path;
+  };
 
   const handleAuthAction = async () => {
     if (user) {
@@ -27,82 +42,110 @@ export const Sidebar = ({ isOpen, onClose }) => {
     onClose?.();
   };
 
-  return (
-    <>
-      {/* Mobile backdrop */}
-      {isOpen && (
-        <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden"
-          onClick={onClose}
-        />
-      )}
+  const navRow = (path, label, Icon, extraClass = '') => {
+    const active = isActive(path);
+    return (
+      <button
+        key={path}
+        type="button"
+        onClick={() => handleNav(path)}
+        className={`${extraClass} w-full h-10 px-3 rounded-[var(--radius-sm)] flex items-center gap-3 text-sm font-medium text-left transition-colors duration-150 ${
+          active
+            ? 'bg-[var(--color-surface-sunken)] text-[var(--color-text-primary)]'
+            : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-neutral-bg)]'
+        }`}
+      >
+        <Icon size={16} strokeWidth={1.5} className={active ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]'} />
+        <span>{label}</span>
+      </button>
+    );
+  };
 
-      <aside className={`fixed top-0 left-0 bottom-0 w-[280px] bg-background border-r border-border flex flex-col z-50 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${isOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0`}>
-        <div className="h-[96px] px-8 flex items-center justify-between border-b border-border">
-          <Link to="/" className="flex items-center gap-3 hover:opacity-80 transition-opacity" onClick={onClose}>
-            <img src="/logo.png" alt="Logo" className="w-8 h-8 object-contain filter invert brightness-0" />
-            <div className="text-4xl text-white tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>Spendi</div>
-          </Link>
-          <button className="md:hidden w-9 h-9 rounded-full border border-border flex items-center justify-center text-white/50 hover:text-white transition-colors" onClick={onClose}>
-            <X size={18} />
-          </button>
-        </div>
-      
-        <nav className="flex-1 px-4 py-8 flex flex-col gap-2 overflow-y-auto" style={{ fontFamily: "'Inter', sans-serif" }}>
-          <button onClick={() => handleNav('/dashboard')} className={`flex items-center gap-4 px-4 py-3 rounded-full text-sm transition-all text-left ${isActive('/dashboard') ? 'font-medium text-white glass-card' : 'font-light text-white/50 hover:text-white hover:bg-brand-graphite/20'}`}>
-            <LayoutDashboard size={18} strokeWidth={2} />
-            Dashboard
-          </button>
-          <button onClick={() => handleNav('/add-expense')} className={`tour-add-expense flex items-center gap-4 px-4 py-3 rounded-full text-sm transition-all text-left ${isActive('/add-expense') ? 'font-medium text-white glass-card' : 'font-light text-white/50 hover:text-white hover:bg-brand-graphite/20'}`}>
-            <Receipt size={18} strokeWidth={2} />
-            Add Expense
-          </button>
-          <button onClick={() => handleNav('/friends')} className={`tour-network flex items-center gap-4 px-4 py-3 rounded-full text-sm transition-all text-left ${isActive('/friends') ? 'font-medium text-white glass-card' : 'font-light text-white/50 hover:text-white hover:bg-brand-graphite/20'}`}>
-            <Users size={18} strokeWidth={2} />
-            Network
-          </button>
-          <button onClick={() => handleNav('/groups')} className={`flex items-center gap-4 px-4 py-3 rounded-full text-sm transition-all text-left ${isActive('/groups') || location.pathname.startsWith('/group/') ? 'font-medium text-white glass-card' : 'font-light text-white/50 hover:text-white hover:bg-brand-graphite/20'}`}>
-            <Users size={18} strokeWidth={2} />
-            Groups
-          </button>
-          <button className={`flex items-center gap-4 px-4 py-3 rounded-full text-sm transition-all text-left ${isActive('/history') ? 'font-medium text-white glass-card' : 'font-light text-white/50 hover:text-white hover:bg-brand-graphite/20'}`} onClick={() => handleNav('/history')}>
-            <History size={18} strokeWidth={2} />
-            History
-          </button>
-        
-          <div className="h-px bg-border/40 my-4 mx-4"></div>
-        
-          <button className={`flex items-center gap-4 px-4 py-3 rounded-full text-sm transition-all text-left ${isActive('/profile') ? 'font-medium text-white glass-card' : 'font-light text-white/50 hover:text-white hover:bg-brand-graphite/20'}`} onClick={() => handleNav('/profile')}>
-            <Settings size={18} strokeWidth={2} />
-            Profile
-          </button>
-        </nav>
- 
-        <div className="p-6 border-t border-border">
-          <div className="flex items-center gap-4 p-4 hover:bg-brand-graphite/20 rounded-2xl cursor-pointer transition-all" onClick={handleAuthAction}>
-            <div className="w-10 h-10 border border-border rounded-full flex items-center justify-center shrink-0 text-white overflow-hidden bg-brand-graphite/20">
-              {user ? (
-                user.user_metadata?.avatar_url ? (
-                  <img src={user.user_metadata.avatar_url} alt="Profile" className="w-full h-full object-cover" />
-                ) : (
-                  <span className="font-medium text-sm" style={{ fontFamily: "'Instrument Serif', serif" }}>
-                    {(user.user_metadata?.full_name || user.email || 'U').charAt(0).toUpperCase()}
+  const displayName = profile?.display_name || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'My Account';
+  const avatarUrl = profile?.avatar_url || user?.user_metadata?.avatar_url;
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 bg-[#1F1B16]/40 z-50"
+            onClick={onClose}
+            aria-hidden="true"
+          />
+
+          <motion.aside
+            initial={{ x: '-100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '-100%' }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="fixed top-0 left-0 bottom-0 w-72 bg-[var(--color-surface)] border-r border-[var(--color-border)] flex flex-col z-50 shadow-[var(--shadow-lg)] overscroll-contain"
+            aria-label="Mobile menu"
+          >
+            <div className="h-16 px-5 flex items-center justify-between border-b border-[var(--color-border)]">
+              <SpendiLogo to="/dashboard" onClick={onClose} />
+              <button
+                type="button"
+                className="w-8 h-8 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)] transition-colors"
+                onClick={onClose}
+                aria-label="Close menu"
+              >
+                <X size={16} strokeWidth={1.5} />
+              </button>
+            </div>
+
+            <nav className="flex-1 px-4 py-4 flex flex-col gap-1 overflow-y-auto">
+              <div className="px-3 pb-1 text-xs font-medium text-[var(--color-text-muted)]">Workspace</div>
+              {navRow('/dashboard', 'Dashboard', LayoutDashboard)}
+              {navRow('/add-expense', 'Add expense', Receipt, 'tour-add-expense')}
+              {navRow('/friends', 'Friends', Users, 'tour-network')}
+              {navRow('/groups', 'Groups', UserPlus)}
+              {navRow('/history', 'History', History)}
+
+              <div className="px-3 pt-6 pb-1 text-xs font-medium text-[var(--color-text-muted)]">Account</div>
+              {navRow('/profile', 'Profile', Settings)}
+            </nav>
+
+            <div className="p-4 border-t border-[var(--color-border)]">
+              <div className="flex items-center gap-3 p-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)]">
+                <div className="w-9 h-9 rounded-full border border-[var(--color-border)] flex items-center justify-center shrink-0 overflow-hidden bg-[var(--color-accent-tint)] text-[var(--color-accent)]">
+                  {user ? (
+                    avatarUrl ? (
+                      <img src={avatarUrl} alt="Profile" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="font-semibold text-sm">{displayName.charAt(0).toUpperCase()}</span>
+                    )
+                  ) : (
+                    <LogIn size={16} strokeWidth={1.5} />
+                  )}
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <span className="block text-sm font-medium text-[var(--color-text-primary)] truncate">
+                    {user ? displayName : 'Sign in'}
                   </span>
-                )
-              ) : (
-                <LogIn size={16} className="text-white/50" />
-              )}
+                  <span className="block text-xs text-[var(--color-text-muted)] truncate">
+                    {user ? user.email : 'Sync your ledger'}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleAuthAction}
+                  className="p-2 rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:text-[var(--color-destructive)] hover:bg-[var(--color-destructive-muted)] transition-colors"
+                  aria-label={user ? 'Sign out' : 'Sign in'}
+                >
+                  {user ? <LogOut size={16} strokeWidth={1.5} /> : <LogIn size={16} strokeWidth={1.5} />}
+                </button>
+              </div>
             </div>
-            <div className="flex-1 min-w-0" style={{ fontFamily: "'Inter', sans-serif" }}>
-              <span className="block text-sm font-medium text-white truncate">
-                {user ? (user.user_metadata?.full_name || user.email) : 'Guest'}
-              </span>
-              <span className="block text-xs text-white/40 font-light mt-0.5">{user ? 'Sign out' : 'Sign in'}</span>
-            </div>
-          </div>
-        </div>
-      </aside>
-    </>
+          </motion.aside>
+        </>
+      )}
+    </AnimatePresence>
   );
 };
-

@@ -1,31 +1,88 @@
-import { UtensilsCrossed, Car, ShoppingBag, Film, Zap, Home, Heart, GraduationCap, Plane, CreditCard, MoreHorizontal } from 'lucide-react';
+import {
+  UtensilsCrossed, Car, ShoppingBag, Film, Zap, Home,
+  Heart, GraduationCap, Plane, CreditCard, MoreHorizontal,
+  Coffee, Smartphone, Tv, ShoppingCart, Fuel
+} from 'lucide-react';
 
-export const CategoryIcon = ({ slug, size = 24, className = "" }) => {
+export const getMerchantMeta = (title = '', category = '') => {
+  const t = String(title).toLowerCase();
+  const c = String(category).toLowerCase();
+
+  if (t.includes('apple')) {
+    return { name: 'Apple', subtitle: 'Technology', bg: '#1F1B16', color: '#FDFBF7', icon: Smartphone };
+  }
+  if (t.includes('uber') || t.includes('lyft') || t.includes('cab')) {
+    return { name: 'Cab & Ride', subtitle: 'Transport', bg: '#EFE9DF', color: '#1F1B16', icon: Car };
+  }
+  if (t.includes('starbucks') || t.includes('coffee') || t.includes('cafe')) {
+    return { name: 'Cafe', subtitle: 'Food & Drinks', bg: '#EFE9DF', color: '#1F1B16', icon: Coffee };
+  }
+  if (t.includes('amazon') || t.includes('shopping')) {
+    return { name: 'Shopping', subtitle: 'Retail', bg: '#EFE9DF', color: '#1F1B16', icon: ShoppingCart };
+  }
+  if (t.includes('netflix') || t.includes('spotify') || t.includes('disney')) {
+    return { name: 'Streaming', subtitle: 'Entertainment', bg: '#EFE9DF', color: '#1F1B16', icon: Tv };
+  }
+  if (t.includes('fuel') || t.includes('gas') || t.includes('petrol')) {
+    return { name: 'Fuel', subtitle: 'Vehicle', bg: '#EFE9DF', color: '#1F1B16', icon: Fuel };
+  }
+
+  switch (c) {
+    case 'food':
+    case 'food & drinks':
+    case 'dining':
+      return { name: title || 'Dining', subtitle: 'Food & Drinks', icon: UtensilsCrossed };
+    case 'transport':
+      return { name: title || 'Transport', subtitle: 'Transit', icon: Car };
+    case 'shopping':
+      return { name: title || 'Shopping', subtitle: 'Retail', icon: ShoppingBag };
+    case 'entertainment':
+      return { name: title || 'Entertainment', subtitle: 'Leisure', icon: Film };
+    case 'bills':
+    case 'bills & utilities':
+      return { name: title || 'Bills', subtitle: 'Utilities', icon: Zap };
+    case 'rent':
+      return { name: title || 'Rent', subtitle: 'Housing', icon: Home };
+    case 'health':
+      return { name: title || 'Health', subtitle: 'Medical', icon: Heart };
+    case 'education':
+      return { name: title || 'Education', subtitle: 'Courses', icon: GraduationCap };
+    case 'travel':
+      return { name: title || 'Travel', subtitle: 'Flights & Hotel', icon: Plane };
+    case 'subscriptions':
+      return { name: title || 'Subscription', subtitle: 'Monthly', icon: CreditCard };
+    default:
+      return { name: title || 'Expense', subtitle: 'General', icon: MoreHorizontal };
+  }
+};
+
+export const CategoryIcon = ({ slug, size = 16, strokeWidth = 1.5, className = '' }) => {
   const normalizedSlug = slug?.toLowerCase() || 'other';
+  const common = { size, strokeWidth, className, 'aria-hidden': true };
   switch (normalizedSlug) {
     case 'food':
     case 'food & drinks':
-      return <UtensilsCrossed size={size} className={className} />;
+      return <UtensilsCrossed {...common} />;
     case 'transport':
-      return <Car size={size} className={className} />;
+      return <Car {...common} />;
     case 'shopping':
-      return <ShoppingBag size={size} className={className} />;
+      return <ShoppingBag {...common} />;
     case 'entertainment':
-      return <Film size={size} className={className} />;
+      return <Film {...common} />;
     case 'bills':
     case 'bills & utilities':
-      return <Zap size={size} className={className} />;
+      return <Zap {...common} />;
     case 'rent':
-      return <Home size={size} className={className} />;
+      return <Home {...common} />;
     case 'health':
-      return <Heart size={size} className={className} />;
+      return <Heart {...common} />;
     case 'education':
-      return <GraduationCap size={size} className={className} />;
+      return <GraduationCap {...common} />;
     case 'travel':
-      return <Plane size={size} className={className} />;
+      return <Plane {...common} />;
     case 'subscriptions':
-      return <CreditCard size={size} className={className} />;
+      return <CreditCard {...common} />;
     default:
-      return <MoreHorizontal size={size} className={className} />;
+      return <MoreHorizontal {...common} />;
   }
 };

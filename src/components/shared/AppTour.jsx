@@ -1,10 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { Joyride, STATUS } from 'react-joyride';
+import { useState, useEffect } from 'react';
+import { Joyride } from 'react-joyride';
 
 const CustomTooltip = ({
   index,
   step,
-  continuous,
   backProps,
   primaryProps,
   skipProps,
@@ -12,45 +11,43 @@ const CustomTooltip = ({
   tooltipProps,
 }) => {
   return (
-    <div 
-      {...tooltipProps} 
-      className="bg-[#111111] p-6 rounded-[2rem] border border-white/10 shadow-2xl max-w-sm w-full font-body font-sans"
+    <div
+      {...tooltipProps}
+      className="panel-strong bg-[var(--color-surface)] p-5 sm:p-6 max-w-sm w-full"
     >
-      <div className="mb-6 text-white text-left">
+      <div className="mb-5 text-[var(--color-text-primary)] text-left">
         {step.content}
       </div>
-      <div className="flex items-center justify-between mt-2">
+      <div className="flex items-center justify-between gap-3">
         {!isLastStep && (
-          <button 
-            {...skipProps} 
+          <button
+            {...skipProps}
             onClick={(e) => {
               localStorage.setItem('spendi_tour_completed', 'true');
               if (skipProps?.onClick) skipProps.onClick(e);
             }}
-            className="text-white/40 text-sm font-medium hover:text-white transition-colors" 
-            style={{ fontFamily: "'Inter', sans-serif" }}
+            className="button-quiet text-xs px-2"
           >
             Skip
           </button>
         )}
-        <div className="flex items-center gap-4 ml-auto">
+        <div className="flex items-center gap-2 ml-auto">
           {index > 0 && (
-            <button {...backProps} className="text-white/60 text-sm font-medium hover:text-white transition-colors" style={{ fontFamily: "'Inter', sans-serif" }}>
+            <button {...backProps} className="button-secondary text-xs px-3 py-1.5">
               Back
             </button>
           )}
-          <button 
-            {...primaryProps} 
+          <button
+            {...primaryProps}
             onClick={(e) => {
               if (isLastStep) {
                 localStorage.setItem('spendi_tour_completed', 'true');
               }
               if (primaryProps?.onClick) primaryProps.onClick(e);
             }}
-            className="bg-white text-black px-5 py-2.5 rounded-full text-sm font-medium hover:scale-105 transition-transform" 
-            style={{ fontFamily: "'Inter', sans-serif" }}
+            className="button-primary text-xs px-4 py-1.5"
           >
-            {isLastStep ? 'Get Started' : 'Next'}
+            {isLastStep ? 'Finish' : 'Next'}
           </button>
         </div>
       </div>
@@ -62,21 +59,17 @@ export const AppTour = () => {
   const [run, setRun] = useState(false);
 
   useEffect(() => {
-    // Check if the user has already completed the tour
     const hasCompletedTour = localStorage.getItem('spendi_tour_completed');
     if (!hasCompletedTour) {
-      // Small delay to let the UI mount
       const timer = setTimeout(() => {
         setRun(true);
-      }, 1000);
+      }, 900);
       return () => clearTimeout(timer);
     }
   }, []);
 
   const handleJoyrideCallback = (data) => {
     const { status, type, action } = data;
-    
-    // Use string literals to avoid import issues. 'finished' or 'skipped' are the standard statuses.
     if (['finished', 'skipped'].includes(status) || ['close', 'skip'].includes(action) || type === 'tour:end') {
       localStorage.setItem('spendi_tour_completed', 'true');
       setRun(false);
@@ -87,9 +80,9 @@ export const AppTour = () => {
     {
       target: 'body',
       content: (
-        <div>
-          <h3 className="text-4xl font-normal mb-3 text-white tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>Welcome to Spendi!</h3>
-          <p className="text-sm font-light text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>Let's take a quick tour to show you around your new financial dashboard.</p>
+        <div className="space-y-1.5">
+          <h3 className="section-title text-lg">Welcome to Spendi</h3>
+          <p className="section-copy text-sm">A quick look at where your balances, expenses, and friends live.</p>
         </div>
       ),
       placement: 'center',
@@ -99,9 +92,9 @@ export const AppTour = () => {
     {
       target: '.tour-balances',
       content: (
-        <div>
-          <h4 className="font-medium mb-1 text-white text-lg" style={{ fontFamily: "'Inter', sans-serif" }}>Your Net Balances</h4>
-          <p className="text-sm font-light text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>Here you can instantly see the total amount you owe others, and the total amount others owe you.</p>
+        <div className="space-y-1">
+          <h4 className="section-title text-base">Net balances</h4>
+          <p className="section-copy text-sm">See who owes you and what you owe at the top of your dashboard.</p>
         </div>
       ),
       placement: 'bottom',
@@ -110,9 +103,9 @@ export const AppTour = () => {
     {
       target: '.tour-add-expense',
       content: (
-        <div>
-          <h4 className="font-medium mb-1 text-white text-lg" style={{ fontFamily: "'Inter', sans-serif" }}>Log an Expense</h4>
-          <p className="text-sm font-light text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>Click this button to quickly add a new expense and split it with your friends.</p>
+        <div className="space-y-1">
+          <h4 className="section-title text-base">Log an expense</h4>
+          <p className="section-copy text-sm">Tap here to add a shared bill or scan a receipt.</p>
         </div>
       ),
       placement: 'top',
@@ -121,14 +114,14 @@ export const AppTour = () => {
     {
       target: '.tour-network',
       content: (
-        <div>
-          <h4 className="font-medium mb-1 text-white text-lg" style={{ fontFamily: "'Inter', sans-serif" }}>Your Network</h4>
-          <p className="text-sm font-light text-white/70" style={{ fontFamily: "'Inter', sans-serif" }}>Manage your friends, view individual balances, and see your mutual expense history here.</p>
+        <div className="space-y-1">
+          <h4 className="section-title text-base">Friends and groups</h4>
+          <p className="section-copy text-sm">Manage friend requests, shared ledgers, and one-tap settlements here.</p>
         </div>
       ),
       placement: 'top',
       tooltipComponent: CustomTooltip,
-    }
+    },
   ];
 
   return (
@@ -146,8 +139,8 @@ export const AppTour = () => {
       styles={{
         options: {
           zIndex: 10000,
-          overlayColor: 'rgba(0, 0, 0, 0.85)',
-        }
+          overlayColor: 'rgba(31, 27, 22, 0.55)',
+        },
       }}
     />
   );

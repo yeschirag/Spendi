@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { SpendiLogo } from '../components/ui/SpendiLogo';
 
 const AuthContext = createContext();
 
@@ -19,28 +20,28 @@ export const AuthProvider = ({ children }) => {
         .select('*')
         .eq('id', userId)
         .maybeSingle();
-      
+
       if (error) throw error;
 
       // Auto-heal missing profile for existing accounts
       if (!data && userId) {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
+        const { data: { user: authUser } } = await supabase.auth.getUser();
+        if (authUser) {
           const { data: newProfile, error: insertError } = await supabase
             .from('profiles')
-            .insert([{ 
-               id: user.id, 
-               email: user.email, 
-               full_name: user.user_metadata?.full_name,
-               avatar_url: user.user_metadata?.avatar_url
+            .insert([{
+              id: authUser.id,
+              email: authUser.email,
+              full_name: authUser.user_metadata?.full_name,
+              avatar_url: authUser.user_metadata?.avatar_url
             }])
             .select()
             .single();
-            
+
           if (!insertError) data = newProfile;
         }
       }
-      
+
       return data;
     } catch (err) {
       console.error('Error fetching user profile:', err);
@@ -73,20 +74,18 @@ export const AuthProvider = ({ children }) => {
       }
     };
 
-    // Get initial session
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (isInitial) {
         isInitial = false;
         handleAuthChange(session);
       }
     }).catch((err) => {
-      console.error("Error getting initial session:", err);
+      console.error('Error getting initial session:', err);
       if (active) {
         setLoading(false);
       }
     });
 
-    // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setTimeout(() => {
         if (!active) return;
@@ -105,20 +104,24 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const signUp = (email, password, fullName, phone) => {
-    return supabase.auth.signUp({ 
-      email, 
+    return supabase.auth.signUp({
+      email: String(email || '').trim(),
       password,
       options: {
+        emailRedirectTo: `${window.location.origin}/dashboard`,
         data: {
-          full_name: fullName,
-          phone: phone
+          full_name: fullName?.trim(),
+          phone: phone?.trim()
         }
       }
     });
   };
 
   const login = (email, password) => {
-    return supabase.auth.signInWithPassword({ email, password });
+    return supabase.auth.signInWithPassword({
+      email: String(email || '').trim(),
+      password
+    });
   };
 
   const signInWithGoogle = () => {
@@ -143,7 +146,7 @@ export const AuthProvider = ({ children }) => {
         .eq('id', user.id)
         .select()
         .single();
-        
+
       if (error) throw error;
       setProfile(data);
       return data;
@@ -166,10 +169,10 @@ export const AuthProvider = ({ children }) => {
   return (
     <AuthContext.Provider value={value}>
       {loading ? (
-        <div className="min-h-screen bg-black flex flex-col items-center justify-center gap-6">
-          <img src="/logo.png" alt="Spendi" className="w-12 h-12 object-contain filter invert brightness-0 animate-pulse" />
-          <div className="w-48 h-1 bg-white/10 rounded-full overflow-hidden">
-            <div className="h-full bg-white/40 w-1/2 animate-[progress_1.5s_ease-in-out_infinite]"></div>
+        <div className="min-h-[100dvh] bg-[var(--color-bg)] flex flex-col items-center justify-center gap-4 px-6">
+          <SpendiLogo to={null} size="lg" />
+          <div className="w-40 h-1 bg-[var(--color-surface-sunken)] rounded-full overflow-hidden">
+            <div className="h-full bg-[var(--color-accent)] w-1/2 animate-progress-slide" />
           </div>
         </div>
       ) : (

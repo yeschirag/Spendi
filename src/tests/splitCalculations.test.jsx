@@ -1,35 +1,25 @@
 import { describe, it, expect } from 'vitest';
+import { computeFinalSplits } from '../utils/splits';
 
-// Function containing the core splitting logic isolated for pure testing
+// Thin wrapper matching the legacy calculateSplit shape so the UI contract is tested
 function calculateSplit({ amount, splitWith, splitType, splitsData, paidBy }) {
   if (!amount || amount <= 0 || !splitWith || splitWith.length === 0) {
     return [];
   }
 
-  return splitWith.map(friendName => {
-    let amount_owed = 0;
-    if (splitType === 'equal') {
-      amount_owed = Number((amount / splitWith.length).toFixed(2));
-    } else if (splitsData && splitsData[friendName] !== undefined) {
-      if (splitType === 'percentage') {
-        amount_owed = Number((amount * (parseFloat(splitsData[friendName]) / 100)).toFixed(2));
-      } else {
-        amount_owed = Number(splitsData[friendName]);
-      }
-    }
+  const amounts = computeFinalSplits({ amount, splitWith, splitType, splitsData });
 
-    return {
-      name: friendName,
-      amount_owed,
-      amount_paid: friendName === paidBy ? amount : 0
-    };
-  });
+  return splitWith.map(friendName => ({
+    name: friendName,
+    amount_owed: Number(amounts[friendName]),
+    amount_paid: friendName === paidBy ? Number(amount) : 0
+  }));
 }
 
 // Function to validate split total consistency
 function validateSplitTotals({ amount, splitWith, splitType, splitsData }) {
   if (!amount || !splitWith || splitWith.length === 0) return false;
-  
+
   const getSplitTotal = () => {
     return splitWith.reduce((sum, f) => sum + parseFloat(splitsData[f] || 0), 0);
   };
@@ -58,7 +48,7 @@ describe('Split Calculations Logic', () => {
       expect(result[2]).toEqual({ name: 'Bob', amount_owed: 100, amount_paid: 0 });
     });
 
-    it('handles floating point division and correct rounding', () => {
+    it('absorbs the rounding remainder into the last participant so shares sum to the total', () => {
       const result = calculateSplit({
         amount: 100,
         splitWith: ['You', 'Alice', 'Bob'],
@@ -66,10 +56,11 @@ describe('Split Calculations Logic', () => {
         paidBy: 'You'
       });
 
-      // 100 / 3 = 33.33333... -> 33.33
+      // 100 / 3 = 33.333... -> first two get 33.33, last absorbs the remainder -> 33.34
       expect(result[0].amount_owed).toBe(33.33);
       expect(result[1].amount_owed).toBe(33.33);
-      expect(result[2].amount_owed).toBe(33.33);
+      expect(result[2].amount_owed).toBe(33.34);
+      expect(result.reduce((sum, r) => sum + r.amount_owed, 0)).toBe(100);
     });
 
     it('returns empty list if amount is zero or negative', () => {

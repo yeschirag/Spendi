@@ -18,7 +18,7 @@ export const FriendProvider = ({ children }) => {
     try {
       setLoading(true);
       const data = await getFriendships();
-      setFriendships(data);
+      setFriendships(data || []);
     } catch (err) {
       console.error('Failed to load friendships:', err);
     } finally {
@@ -27,8 +27,26 @@ export const FriendProvider = ({ children }) => {
   }, [user]);
 
   useEffect(() => {
-    loadFriendships();
-  }, [loadFriendships]);
+    let isMounted = true;
+    if (user) {
+      getFriendships()
+        .then(data => {
+          if (isMounted) setFriendships(data || []);
+        })
+        .catch(err => console.error('Failed to load friendships:', err))
+        .finally(() => {
+          if (isMounted) setLoading(false);
+        });
+    } else {
+      setTimeout(() => {
+        if (isMounted) {
+          setFriendships([]);
+          setLoading(false);
+        }
+      }, 0);
+    }
+    return () => { isMounted = false; };
+  }, [user]);
 
   const friends = friendships.filter(f => f.status === 'accepted').map(f => {
     const profile = f.requester_id === user?.id ? f.addressee : f.requester;
