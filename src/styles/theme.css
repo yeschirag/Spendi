@@ -78,9 +78,9 @@
     --color-bg: #141415;
     --color-bg-soft: #19191B;
     --color-surface: #19191B;
-    --color-surface-elevated: #222225;
-    --color-surface-sunken: #232326;
-    --color-surface-sunken-hover: #2C2C30;
+    --color-surface-elevated: #28282C;
+    --color-surface-sunken: #131315;
+    --color-surface-sunken-hover: #242427;
     --color-topnav-bg: rgba(20, 20, 21, 0.88);
     --color-scrim: rgba(0, 0, 0, 0.68);
 
@@ -447,7 +447,12 @@
   }
 
   .segmented-pill {
+    position: absolute;
+    inset: 0;
     border-radius: var(--radius-pill);
+    background: var(--color-surface-elevated);
+    border: 1px solid var(--color-border-strong);
+    box-shadow: var(--shadow-sm);
   }
 
   @supports (corner-shape: squircle) {

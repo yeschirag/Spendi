@@ -1,25 +1,22 @@
-import { useEffect } from 'react';
+import { useRef, useState } from 'react';
 import { useAppContext } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { LayoutDashboard, Receipt, UserPlus, Users, History, Settings, LogOut, LogIn, X, Sun, Moon } from 'lucide-react';
 import { SpendiLogo } from '../ui/SpendiLogo';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { useModalFocus } from '../../hooks/useModalFocus';
 
 export const Sidebar = ({ isOpen, onClose }) => {
   const { user, theme = 'dark', toggleTheme } = useAppContext() || { user: null };
   const { logout, profile } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const drawerRef = useRef(null);
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  useModalFocus(isOpen, drawerRef, onClose);
 
   const isActive = (path) => {
     if (path === '/groups') return location.pathname === '/groups' || location.pathname.startsWith('/group/');
@@ -27,14 +24,20 @@ export const Sidebar = ({ isOpen, onClose }) => {
     return location.pathname === path;
   };
 
-  const handleAuthAction = async () => {
+  const handleAuthAction = () => {
     if (user) {
-      await logout();
-      navigate('/');
+      setConfirmLogoutOpen(true);
     } else {
       navigate('/auth');
+      onClose?.();
     }
+  };
+
+  const confirmLogout = async () => {
+    setConfirmLogoutOpen(false);
+    await logout();
     onClose?.();
+    navigate('/');
   };
 
   const handleNav = (path) => {
@@ -65,6 +68,7 @@ export const Sidebar = ({ isOpen, onClose }) => {
   const avatarUrl = profile?.avatar_url || user?.user_metadata?.avatar_url;
 
   return (
+    <>
     <AnimatePresence>
       {isOpen && (
         <>
@@ -79,18 +83,21 @@ export const Sidebar = ({ isOpen, onClose }) => {
           />
 
           <motion.aside
+            ref={drawerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile menu"
             initial={{ x: '-100%' }}
             animate={{ x: 0 }}
             exit={{ x: '-100%' }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             className="fixed top-0 left-0 bottom-0 w-72 bg-[var(--color-surface)] border-r border-[var(--color-border)] flex flex-col z-50 shadow-[var(--shadow-lg)] overscroll-contain"
-            aria-label="Mobile menu"
           >
             <div className="h-16 px-5 flex items-center justify-between border-b border-[var(--color-border)]">
               <SpendiLogo to="/dashboard" onClick={onClose} />
               <button
                 type="button"
-                className="w-8 h-8 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)] transition-colors"
+                className="icon-btn border border-[var(--color-border-strong)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)]"
                 onClick={onClose}
                 aria-label="Close menu"
               >
@@ -148,7 +155,7 @@ export const Sidebar = ({ isOpen, onClose }) => {
                 <button
                   type="button"
                   onClick={handleAuthAction}
-                  className="p-2 rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:text-[var(--color-destructive)] hover:bg-[var(--color-destructive-muted)] transition-colors"
+                  className="icon-btn text-[var(--color-text-muted)] hover:text-[var(--color-destructive)] hover:bg-[var(--color-destructive-muted)]"
                   aria-label={user ? 'Sign out' : 'Sign in'}
                 >
                   {user ? <LogOut size={16} strokeWidth={1.5} /> : <LogIn size={16} strokeWidth={1.5} />}
@@ -159,5 +166,15 @@ export const Sidebar = ({ isOpen, onClose }) => {
         </>
       )}
     </AnimatePresence>
+
+    <ConfirmDialog
+      open={confirmLogoutOpen}
+      title="Sign out of Spendi?"
+      message="Your saved expenses and groups stay synced to your account."
+      confirmLabel="Sign out"
+      onConfirm={confirmLogout}
+      onCancel={() => setConfirmLogoutOpen(false)}
+    />
+    </>
   );
 };

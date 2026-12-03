@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, Loader2, Lock, Mail, Phone, ShieldCheck, User } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Lock, Mail, Phone, ShieldCheck, User, ArrowLeft } from 'lucide-react';
 import { SettlementRibbon } from '../components/ui/SettlementRibbon';
 import { SpendiLogo } from '../components/ui/SpendiLogo';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
@@ -17,10 +17,13 @@ const GoogleMark = () => (
 );
 
 export const AuthPage = () => {
-  const { login, signUp, signInWithGoogle } = useAuth();
+  const { login, signUp, signInWithGoogle, resetPassword } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTarget = location.state?.from || '/dashboard';
 
   const [isLogin, setIsLogin] = useState(true);
+  const [resetMode, setResetMode] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -32,6 +35,7 @@ export const AuthPage = () => {
 
   const switchMode = (loginMode) => {
     setIsLogin(loginMode);
+    setResetMode(false);
     setError(null);
     setNotice(null);
   };
@@ -43,9 +47,17 @@ export const AuthPage = () => {
     setNotice(null);
 
     try {
+      if (resetMode) {
+        const { error: resetError } = await resetPassword(email.trim());
+        if (resetError) throw resetError;
+        setNotice(`Password reset link sent to ${email.trim()}. Check your inbox.`);
+        setLoading(false);
+        return;
+      }
+
       const response = isLogin
         ? await login(email, password)
-        : await signUp(email, password, fullName, phone);
+        : await signUp(email, password, fullName, phone, redirectTarget);
 
       if (response?.error) throw response.error;
 
@@ -55,7 +67,7 @@ export const AuthPage = () => {
         return;
       }
 
-      navigate('/dashboard');
+      navigate(redirectTarget, { replace: true });
     } catch (err) {
       setError(err.message || 'Authentication failed. Check your credentials and try again.');
     } finally {
@@ -67,7 +79,7 @@ export const AuthPage = () => {
     setError(null);
     setNotice(null);
     try {
-      const { error: oauthError } = await signInWithGoogle();
+      const { error: oauthError } = await signInWithGoogle(redirectTarget);
       if (oauthError) throw oauthError;
     } catch (err) {
       setError(err.message || 'Google sign-in failed.');
@@ -97,7 +109,7 @@ export const AuthPage = () => {
           <div className="space-y-4 mt-8">
             <SettlementRibbon
               compact
-              netAmount={840}
+              netAmount={520}
               youOweList={[{ name: 'Aman', amount: 320 }, { name: 'Isha', amount: 220 }]}
               owesYouList={[{ name: 'Rhea', amount: 760 }, { name: 'Kabir', amount: 300 }]}
             />
@@ -123,40 +135,57 @@ export const AuthPage = () => {
           </div>
 
           <div className="max-w-md w-full mx-auto">
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] border border-[var(--color-border)] mb-6">
-              {[
-                { label: 'Sign in', value: true },
-                { label: 'Create account', value: false },
-              ].map((tab) => {
-                const active = isLogin === tab.value;
-                return (
-                  <button
-                    key={tab.label}
-                    type="button"
-                    onClick={() => switchMode(tab.value)}
-                    className={`relative py-2 text-sm font-medium rounded-[calc(var(--radius-sm)-2px)] transition-colors duration-150 ${
-                      active ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="auth-mode-pill"
-                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                        className="absolute inset-0 bg-[var(--color-surface-elevated)] rounded-[calc(var(--radius-sm)-2px)] shadow-[var(--shadow-sm)] border border-[var(--color-border)]"
-                      />
-                    )}
-                    <span className="relative z-10">{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            {!resetMode ? (
+              <div className="segmented-track grid grid-cols-2 mb-6">
+                {[
+                  { label: 'Sign in', value: true },
+                  { label: 'Create account', value: false },
+                ].map((tab) => {
+                  const active = isLogin === tab.value;
+                  return (
+                    <button
+                      key={tab.label}
+                      type="button"
+                      onClick={() => switchMode(tab.value)}
+                      className={`relative py-2 text-sm font-medium rounded-[var(--radius-pill)] transition-colors duration-150 ${
+                        active ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="auth-mode-pill"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="segmented-pill"
+                        />
+                      )}
+                      <span className="relative z-10">{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setResetMode(false);
+                  setError(null);
+                  setNotice(null);
+                }}
+                className="button-quiet px-2 mb-4"
+              >
+                <ArrowLeft size={16} strokeWidth={1.5} />
+                <span>Back to sign in</span>
+              </button>
+            )}
 
             <div className="space-y-1.5">
               <h2 className="section-title text-2xl sm:text-3xl">
-                {isLogin ? 'Sign in to Spendi' : 'Create your account'}
+                {resetMode ? 'Reset password' : isLogin ? 'Sign in to Spendi' : 'Create your account'}
               </h2>
               <p className="section-copy text-sm">
-                {isLogin
+                {resetMode
+                  ? 'Enter your email and we will send a recovery link.'
+                  : isLogin
                   ? 'Open your balances, groups, and recent splits.'
                   : 'Set up your profile to start tracking shared expenses.'}
               </p>
@@ -180,23 +209,27 @@ export const AuthPage = () => {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              className="button-secondary mt-6 w-full py-2.5"
-            >
-              <GoogleMark />
-              <span>Continue with Google</span>
-            </button>
+            {!resetMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  className="button-secondary mt-6 w-full py-2.5"
+                >
+                  <GoogleMark />
+                  <span>Continue with Google</span>
+                </button>
 
-            <div className="my-6 flex items-center gap-3">
-              <div className="h-px flex-1 bg-[var(--color-border)]" />
-              <span className="text-xs text-[var(--color-text-muted)]">or use email</span>
-              <div className="h-px flex-1 bg-[var(--color-border)]" />
-            </div>
+                <div className="my-6 flex items-center gap-3">
+                  <div className="h-px flex-1 bg-[var(--color-border)]" />
+                  <span className="text-xs text-[var(--color-text-muted)]">or use email</span>
+                  <div className="h-px flex-1 bg-[var(--color-border)]" />
+                </div>
+              </>
+            )}
 
-            <form className="space-y-4" onSubmit={handleSubmit}>
-              {!isLogin && (
+            <form className={`space-y-4 ${resetMode ? 'mt-6' : ''}`} onSubmit={handleSubmit}>
+              {!isLogin && !resetMode && (
                 <>
                   <div className="space-y-1.5">
                     <label htmlFor="auth-fullname" className="block text-sm font-medium text-[var(--color-text-primary)]">
@@ -260,33 +293,50 @@ export const AuthPage = () => {
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="auth-password" className="block text-sm font-medium text-[var(--color-text-primary)]">
-                  Password
-                </label>
-                <div className="relative flex items-center">
-                  <Lock size={16} strokeWidth={1.5} className="absolute left-3.5 text-[var(--color-text-muted)] pointer-events-none" />
-                  <input
-                    id="auth-password"
-                    name="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete={isLogin ? 'current-password' : 'new-password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="field pl-10 pr-10"
-                    placeholder="Enter your password"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-2.5 p-1.5 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] rounded-[var(--radius-xs)]"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  >
-                    {showPassword ? <EyeOff size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
-                  </button>
+              {!resetMode && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="auth-password" className="block text-sm font-medium text-[var(--color-text-primary)]">
+                      Password
+                    </label>
+                    {isLogin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetMode(true);
+                          setError(null);
+                          setNotice(null);
+                        }}
+                        className="text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative flex items-center">
+                    <Lock size={16} strokeWidth={1.5} className="absolute left-3.5 text-[var(--color-text-muted)] pointer-events-none" />
+                    <input
+                      id="auth-password"
+                      name="password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete={isLogin ? 'current-password' : 'new-password'}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="field pl-10 pr-11"
+                      placeholder="Enter your password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="icon-btn absolute right-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <button
                 type="submit"
@@ -296,8 +346,10 @@ export const AuthPage = () => {
                 {loading ? (
                   <>
                     <Loader2 className="animate-spin" size={16} strokeWidth={1.5} />
-                    <span>{isLogin ? 'Signing in…' : 'Creating account…'}</span>
+                    <span>{resetMode ? 'Sending link…' : isLogin ? 'Signing in…' : 'Creating account…'}</span>
                   </>
+                ) : resetMode ? (
+                  'Send reset link'
                 ) : isLogin ? (
                   'Sign in'
                 ) : (

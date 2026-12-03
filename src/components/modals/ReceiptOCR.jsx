@@ -1,9 +1,10 @@
-import { useRef, useState, useEffect, useCallback } from 'react';
+import { useRef, useState, useCallback } from 'react';
 import { Upload, Camera, Loader2, CheckCircle2, AlertCircle, X, ChevronDown } from 'lucide-react';
 import { processReceiptImage, validateOCRResult, formatOCRForUI } from '../../services/ocr';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAppContext } from '../../context/AppContext';
 import { DigitalReceiptCard } from '../expenses/DigitalReceiptCard';
+import { useModalFocus } from '../../hooks/useModalFocus';
 
 const FALLBACK_CATEGORIES = [
   { slug: 'food', name: 'Food & Drinks' },
@@ -17,6 +18,7 @@ const FALLBACK_CATEGORIES = [
 
 export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
   const { categories } = useAppContext();
+  const dialogRef = useRef(null);
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
   const [loading, setLoading] = useState(false);
@@ -36,17 +38,11 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
     onCancel?.();
   }, [onCancel]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') handleClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, handleClose]);
+  useModalFocus(isOpen, dialogRef, handleClose);
 
   const handleFileSelect = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     await processImage(file);
   };
@@ -102,7 +98,7 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overscroll-contain">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 overscroll-contain">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -114,6 +110,7 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
           />
 
           <motion.div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="ocr-dialog-title"
@@ -133,7 +130,7 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
               <button
                 type="button"
                 onClick={handleClose}
-                className="p-1.5 rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)] transition-colors"
+                className="icon-btn text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)]"
                 aria-label="Close"
               >
                 <X size={18} strokeWidth={1.5} />
@@ -203,7 +200,7 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
                           type="text"
                           value={result.title}
                           onChange={(e) => setResult({ ...result, title: e.target.value })}
-                          className="field text-sm"
+                          className="field text-base sm:text-sm"
                         />
                       </div>
 
@@ -217,7 +214,7 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
                             type="date"
                             value={result.date}
                             onChange={(e) => setResult({ ...result, date: e.target.value })}
-                            className="field text-sm"
+                            className="field text-base sm:text-sm"
                           />
                         </div>
 
@@ -230,7 +227,7 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
                               id="ocr-category"
                               value={result.category}
                               onChange={(e) => setResult({ ...result, category: e.target.value })}
-                              className="field appearance-none pr-8 text-sm cursor-pointer"
+                              className="field appearance-none pr-8 text-base sm:text-sm cursor-pointer"
                             >
                               {categoryOptions.map((c) => (
                                 <option key={c.id || c.slug} value={c.slug}>

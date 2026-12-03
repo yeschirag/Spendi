@@ -8,6 +8,23 @@
 
 const toCents = (value) => Math.round((Number(value) || 0) * 100);
 
+const absorbCentsRemainder = (centsList, totalCents, weights = centsList) => {
+  if (centsList.length === 0 || totalCents <= 0) return centsList;
+  const currentSum = centsList.reduce((s, c) => s + c, 0);
+  const diff = totalCents - currentSum;
+  if (diff === 0) return centsList;
+  let absorbIdx = centsList.length - 1;
+  for (let i = centsList.length - 1; i >= 0; i -= 1) {
+    if ((weights[i] || 0) > 0) {
+      absorbIdx = i;
+      break;
+    }
+  }
+  const next = [...centsList];
+  next[absorbIdx] = Math.max(0, next[absorbIdx] + diff);
+  return next;
+};
+
 /**
  * Compute equal per-person amounts for a bill.
  * @param {number|string} amount - Bill total
@@ -52,22 +69,11 @@ export const computeFinalSplits = ({ amount, splitWith = [], splitType = 'equal'
     if (splitWith.length === 0) return {};
     const pctValues = splitWith.map((name) => Math.max(0, parseFloat(splitsData[name]) || 0));
     const pctSum = pctValues.reduce((s, v) => s + v, 0);
-    const centsList = pctValues.map((pct) => Math.round((totalCents * pct) / 100));
+    let centsList = pctValues.map((pct) => Math.round((totalCents * pct) / 100));
 
-    // Absorb any 1-2 cent rounding drift into the last participant when percentages total ~100%
+    // Absorb any 1-2 cent rounding drift into the last positive contributor when percentages total ~100%
     if (totalCents > 0 && Math.abs(pctSum - 100) <= 0.1) {
-      const currentSum = centsList.reduce((s, c) => s + c, 0);
-      const diff = totalCents - currentSum;
-      if (diff !== 0) {
-        let absorbIdx = centsList.length - 1;
-        for (let i = centsList.length - 1; i >= 0; i -= 1) {
-          if (centsList[i] > 0) {
-            absorbIdx = i;
-            break;
-          }
-        }
-        centsList[absorbIdx] = Math.max(0, centsList[absorbIdx] + diff);
-      }
+      centsList = absorbCentsRemainder(centsList, totalCents, pctValues);
     }
 
     return Object.fromEntries(
@@ -85,12 +91,8 @@ export const computeFinalSplits = ({ amount, splitWith = [], splitType = 'equal'
     if (shareSum <= 0 || totalCents <= 0) {
       return Object.fromEntries(splitWith.map((name) => [name, '0.00']));
     }
-    const centsList = shareValues.map((sh) => Math.floor((totalCents * sh) / shareSum));
-    const currentSum = centsList.reduce((s, c) => s + c, 0);
-    const diff = totalCents - currentSum;
-    if (diff !== 0 && centsList.length > 0) {
-      centsList[centsList.length - 1] += diff;
-    }
+    const rawCents = shareValues.map((sh) => Math.floor((totalCents * sh) / shareSum));
+    const centsList = absorbCentsRemainder(rawCents, totalCents, shareValues);
     return Object.fromEntries(
       splitWith.map((name, idx) => [name, (centsList[idx] / 100).toFixed(2)])
     );
@@ -155,27 +157,13 @@ export const computeItemizedParticipantSplits = ({
   }
 
   const ratio = targetCents / itemsCentsSum;
-  const scaled = activePeople.map((p) => ({
-    name: p,
-    cents: Math.floor(rawCents[p] * ratio),
-  }));
-
-  const scaledSum = scaled.reduce((s, e) => s + e.cents, 0);
-  const diff = targetCents - scaledSum;
-  if (scaled.length > 0 && diff !== 0) {
-    // Absorb rounding remainder into the last participant with a non-zero share (or last overall)
-    let absorbIdx = scaled.length - 1;
-    for (let i = scaled.length - 1; i >= 0; i -= 1) {
-      if (scaled[i].cents > 0) {
-        absorbIdx = i;
-        break;
-      }
-    }
-    scaled[absorbIdx].cents += diff;
-  }
+  const scaledCents = absorbCentsRemainder(
+    activePeople.map((p) => Math.floor(rawCents[p] * ratio)),
+    targetCents
+  );
 
   return {
-    shares: Object.fromEntries(scaled.map(({ name, cents }) => [name, (cents / 100).toFixed(2)])),
+    shares: Object.fromEntries(activePeople.map((name, idx) => [name, (scaledCents[idx] / 100).toFixed(2)])),
     itemsTotal: Number((itemsCentsSum / 100).toFixed(2)),
     adjustmentTotal: Number(((targetCents - itemsCentsSum) / 100).toFixed(2)),
   };

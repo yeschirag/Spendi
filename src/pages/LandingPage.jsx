@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -11,9 +11,9 @@ const SplitCalculator = () => {
   const [amount, setAmount] = useState('3240');
   const [splitType, setSplitType] = useState('equal');
   const [participants, setParticipants] = useState([
-    { name: 'You', exact: '1080', percent: '34' },
-    { name: 'Aman', exact: '1080', percent: '33' },
-    { name: 'Isha', exact: '1080', percent: '33' },
+    { name: 'You', exact: '1080', percent: '34', shares: '1' },
+    { name: 'Aman', exact: '1080', percent: '33', shares: '1' },
+    { name: 'Isha', exact: '1080', percent: '33', shares: '1' },
   ]);
 
   const amountValue = Math.max(0, Number(amount) || 0);
@@ -26,6 +26,13 @@ const SplitCalculator = () => {
     if (splitType === 'exact') {
       return participants.map((p) => ({ ...p, computed: Math.max(0, Number(p.exact) || 0) }));
     }
+    if (splitType === 'shares') {
+      const totalShares = participants.reduce((sum, p) => sum + Math.max(0, Number(p.shares) || 0), 0);
+      return participants.map((p) => {
+        const w = Math.max(0, Number(p.shares) || 0);
+        return { ...p, computed: totalShares > 0 ? amountValue * (w / totalShares) : 0 };
+      });
+    }
     return participants.map((p) => ({
       ...p,
       computed: amountValue * ((Math.max(0, Number(p.percent) || 0)) / 100),
@@ -34,9 +41,11 @@ const SplitCalculator = () => {
 
   const exactSum = computedShares.reduce((sum, p) => sum + p.computed, 0);
   const percentSum = participants.reduce((sum, p) => sum + (Number(p.percent) || 0), 0);
+  const sharesSum = participants.reduce((sum, p) => sum + Math.max(0, Number(p.shares) || 0), 0);
 
   const isBalanced =
     splitType === 'equal' ||
+    (splitType === 'shares' && sharesSum > 0) ||
     (splitType === 'exact' && Math.abs(exactSum - amountValue) < 0.5) ||
     (splitType === 'percent' && Math.abs(percentSum - 100) < 0.1);
 
@@ -52,9 +61,9 @@ const SplitCalculator = () => {
     setAmount('3240');
     setSplitType('equal');
     setParticipants([
-      { name: 'You', exact: '1080', percent: '34' },
-      { name: 'Aman', exact: '1080', percent: '33' },
-      { name: 'Isha', exact: '1080', percent: '33' },
+      { name: 'You', exact: '1080', percent: '34', shares: '1' },
+      { name: 'Aman', exact: '1080', percent: '33', shares: '1' },
+      { name: 'Isha', exact: '1080', percent: '33', shares: '1' },
     ]);
   };
 
@@ -79,7 +88,7 @@ const SplitCalculator = () => {
         <label htmlFor="landing-calc-amount" className="block text-sm font-medium text-[var(--color-text-primary)]">
           Total bill
         </label>
-        <div className="flex items-center rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] focus-within:border-[var(--color-accent)] focus-within:ring-2 focus-within:ring-[var(--color-accent-tint)] transition-[border-color,box-shadow] duration-150">
+        <div className="focus-well flex items-center rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)]">
           <span className="pl-3.5 pr-2 data-number text-xl text-[var(--color-text-muted)] select-none">₹</span>
           <input
             id="landing-calc-amount"
@@ -96,11 +105,12 @@ const SplitCalculator = () => {
 
       <div className="space-y-2">
         <span className="block text-sm font-medium text-[var(--color-text-primary)]">Split mode</span>
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] border border-[var(--color-border)]">
+        <div className="segmented-track grid grid-cols-4">
           {[
             ['equal', 'Equal'],
             ['exact', 'Exact'],
             ['percent', 'Percent'],
+            ['shares', 'Shares'],
           ].map(([value, label]) => {
             const active = splitType === value;
             return (
@@ -108,7 +118,7 @@ const SplitCalculator = () => {
                 key={value}
                 type="button"
                 onClick={() => setSplitType(value)}
-                className={`relative py-2 text-sm font-medium rounded-[calc(var(--radius-sm)-2px)] transition-colors duration-150 ${
+                className={`relative py-2 text-xs sm:text-sm font-medium rounded-[var(--radius-pill)] transition-colors duration-150 ${
                   active ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
@@ -116,7 +126,7 @@ const SplitCalculator = () => {
                   <motion.span
                     layoutId="landing-split-mode"
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 bg-[var(--color-surface-elevated)] rounded-[calc(var(--radius-sm)-2px)] shadow-[var(--shadow-sm)] border border-[var(--color-border)]"
+                    className="segmented-pill"
                   />
                 )}
                 <span className="relative z-10">{label}</span>
@@ -126,7 +136,7 @@ const SplitCalculator = () => {
         </div>
       </div>
 
-      <div className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-[var(--radius-md)] bg-[var(--color-surface-elevated)]">
+      <div className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-[var(--radius-md)] overflow-hidden bg-[var(--color-surface-elevated)]">
         {computedShares.map((participant, index) => (
           <div key={participant.name} className="flex items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0">
@@ -135,38 +145,58 @@ const SplitCalculator = () => {
                 {splitType === 'equal'
                   ? 'Even share'
                   : splitType === 'exact'
-                  ? 'Exact rupee amount'
+                  ? 'Exact amount'
+                  : splitType === 'shares'
+                  ? 'Weighted share'
                   : 'Percentage share'}
               </div>
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
               {splitType === 'exact' && (
-                <div className="flex items-center rounded-[var(--radius-xs)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2 py-1">
+                <div className="focus-well flex items-center rounded-[var(--radius-xs)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2 py-1">
                   <span className="text-xs text-[var(--color-text-muted)] mr-1">₹</span>
                   <input
                     aria-label={`${participant.name} exact amount`}
                     type="number"
                     min="0"
+                    inputMode="decimal"
                     value={participant.exact}
                     onChange={(e) => updateField(index, 'exact', e.target.value)}
-                    className="w-16 bg-transparent text-right data-number text-sm focus:outline-none"
+                    className="w-16 bg-transparent text-right data-number text-base sm:text-sm focus:outline-none"
                   />
                 </div>
               )}
 
               {splitType === 'percent' && (
-                <div className="flex items-center rounded-[var(--radius-xs)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2 py-1">
+                <div className="focus-well flex items-center rounded-[var(--radius-xs)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2 py-1">
                   <input
                     aria-label={`${participant.name} percentage`}
                     type="number"
                     min="0"
                     max="100"
+                    inputMode="decimal"
                     value={participant.percent}
                     onChange={(e) => updateField(index, 'percent', e.target.value)}
-                    className="w-12 bg-transparent text-right data-number text-sm focus:outline-none"
+                    className="w-12 bg-transparent text-right data-number text-base sm:text-sm focus:outline-none"
                   />
                   <span className="text-xs text-[var(--color-text-muted)] ml-1">%</span>
+                </div>
+              )}
+
+              {splitType === 'shares' && (
+                <div className="focus-well flex items-center rounded-[var(--radius-xs)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2 py-1">
+                  <input
+                    aria-label={`${participant.name} shares`}
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    inputMode="decimal"
+                    value={participant.shares}
+                    onChange={(e) => updateField(index, 'shares', e.target.value)}
+                    className="w-12 bg-transparent text-right data-number text-base sm:text-sm focus:outline-none"
+                  />
+                  <span className="text-xs text-[var(--color-text-muted)] ml-1">x</span>
                 </div>
               )}
 
@@ -192,10 +222,16 @@ const SplitCalculator = () => {
           <span>
             {splitType === 'exact'
               ? `Allocated ${formatINR(exactSum)} of ${formatINR(amountValue)}`
+              : splitType === 'shares'
+              ? `${sharesSum} total ${sharesSum === 1 ? 'share' : 'shares'}`
               : `Allocated ${percentSum.toFixed(0)}% of 100%`}
           </span>
           <span className="data-number">
-            {isBalanced
+            {splitType === 'shares'
+              ? isBalanced
+                ? 'Proportional'
+                : 'Add share'
+              : isBalanced
               ? 'Balanced'
               : splitType === 'exact'
               ? `${formatINR(amountValue - exactSum)} left`
@@ -217,7 +253,7 @@ const FAQAccordion = () => {
     },
     {
       q: 'Can I split bills unequally or by percentage?',
-      a: 'Yes. Every expense supports equal splits, exact rupee amounts, or custom percentages, and validates that shares add up to the total.',
+      a: 'Yes. Every expense supports equal splits, exact amounts, custom percentages, or shares, and validates that every rupee is accounted for.',
     },
     {
       q: 'How do group invite links work?',
@@ -316,9 +352,13 @@ const HeroLedgerPreview = () => {
           <span>Isha owes You</span>
           <span className="data-number text-[var(--color-positive)]">+{formatINR(380)}</span>
         </div>
+        <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
+          <span>Rhea owes You</span>
+          <span className="data-number text-[var(--color-positive)]">+{formatINR(2500)}</span>
+        </div>
         <div className="pt-2.5 border-t border-[var(--color-border)] flex items-center justify-between">
           <span className="text-sm font-medium text-[var(--color-text-primary)]">Your net balance</span>
-          <span className="data-number text-lg text-[var(--color-positive)]">+{formatINR(1400)}</span>
+          <span className="data-number text-lg text-[var(--color-positive)]">+{formatINR(3900)}</span>
         </div>
       </div>
     </div>
@@ -329,6 +369,25 @@ export const LandingPage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const navRef = useRef(null);
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setIsMenuOpen(false);
+    };
+    const onClickOutside = (e) => {
+      if (navRef.current && !navRef.current.contains(e.target)) {
+        setIsMenuOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onClickOutside);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onClickOutside);
+    };
+  }, [isMenuOpen]);
 
   const scrollToSection = (id) => {
     setIsMenuOpen(false);
@@ -338,7 +397,7 @@ export const LandingPage = () => {
   return (
     <div className="app-shell min-h-[100dvh] overflow-x-hidden bg-[var(--color-bg)] text-[var(--color-text-primary)]">
       <header className="topnav sticky top-0 z-40 h-16 px-4 sm:px-6 lg:px-8">
-        <nav className="mx-auto flex h-full max-w-6xl items-center justify-between gap-4 relative" aria-label="Landing navigation">
+        <nav ref={navRef} className="mx-auto flex h-full max-w-6xl items-center justify-between gap-4 relative" aria-label="Landing navigation">
           <SpendiLogo to="/" />
 
           <div className="hidden md:flex items-center gap-1">
@@ -371,7 +430,7 @@ export const LandingPage = () => {
             <button
               type="button"
               onClick={() => setIsMenuOpen((value) => !value)}
-              className="button-secondary p-2.5"
+              className="icon-btn border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text-primary)]"
               aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={isMenuOpen}
             >
@@ -481,7 +540,7 @@ export const LandingPage = () => {
               <div className="divide-y divide-[var(--color-border)] border-t border-[var(--color-border)]">
                 {[
                   ['Balances first', 'Your dashboard opens with net owed and receivable totals before individual rows.'],
-                  ['Three split modes', 'Divide equally, assign exact rupee amounts, or allocate percentages with live validation.'],
+                  ['Four split modes', 'Divide equally, assign exact amounts, allocate percentages, or weight by shares.'],
                   ['Receipt OCR and groups', 'Scan printed receipts into expense fields and invite trip groups with a single link.'],
                 ].map(([title, copy]) => (
                   <div key={title} className="py-5 space-y-1.5">
@@ -538,8 +597,8 @@ export const LandingPage = () => {
             <button type="button" onClick={() => scrollToSection('faq')} className="hover:text-[var(--color-text-primary)] transition-colors">
               FAQ
             </button>
-            <Link to="/auth" className="hover:text-[var(--color-text-primary)] transition-colors">
-              Sign in
+            <Link to={user ? '/dashboard' : '/auth'} className="hover:text-[var(--color-text-primary)] transition-colors">
+              {user ? 'Dashboard' : 'Sign in'}
             </Link>
           </div>
         </div>

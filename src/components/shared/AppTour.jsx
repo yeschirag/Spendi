@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Joyride } from 'react-joyride';
+import { useAppContext } from '../../context/AppContext';
 
 const CustomTooltip = ({
   index,
@@ -21,6 +22,7 @@ const CustomTooltip = ({
       <div className="flex items-center justify-between gap-3">
         {!isLastStep && (
           <button
+            type="button"
             {...skipProps}
             onClick={(e) => {
               localStorage.setItem('spendi_tour_completed', 'true');
@@ -33,11 +35,12 @@ const CustomTooltip = ({
         )}
         <div className="flex items-center gap-2 ml-auto">
           {index > 0 && (
-            <button {...backProps} className="button-secondary text-xs px-3 py-1.5">
+            <button type="button" {...backProps} className="button-secondary text-xs px-3 py-1.5">
               Back
             </button>
           )}
           <button
+            type="button"
             {...primaryProps}
             onClick={(e) => {
               if (isLastStep) {
@@ -56,17 +59,18 @@ const CustomTooltip = ({
 };
 
 export const AppTour = () => {
+  const { tourReplayKey = 0 } = useAppContext() || {};
   const [run, setRun] = useState(false);
 
   useEffect(() => {
     const hasCompletedTour = localStorage.getItem('spendi_tour_completed');
-    if (!hasCompletedTour) {
+    if (!hasCompletedTour || tourReplayKey > 0) {
       const timer = setTimeout(() => {
         setRun(true);
-      }, 900);
+      }, tourReplayKey > 0 ? 150 : 900);
       return () => clearTimeout(timer);
     }
-  }, []);
+  }, [tourReplayKey]);
 
   const handleJoyrideCallback = (data) => {
     const { status, type, action } = data;
@@ -75,6 +79,8 @@ export const AppTour = () => {
       setRun(false);
     }
   };
+
+  const isDesktop = typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
 
   const steps = [
     {
@@ -101,31 +107,32 @@ export const AppTour = () => {
       tooltipComponent: CustomTooltip,
     },
     {
-      target: '.tour-add-expense',
+      target: isDesktop ? 'a[href="/add-expense"]' : '.tour-add-expense',
       content: (
         <div className="space-y-1">
           <h4 className="section-title text-base">Log an expense</h4>
           <p className="section-copy text-sm">Tap here to add a shared bill or scan a receipt.</p>
         </div>
       ),
-      placement: 'top',
+      placement: isDesktop ? 'bottom' : 'top',
       tooltipComponent: CustomTooltip,
     },
     {
-      target: '.tour-network',
+      target: isDesktop ? 'a[href="/friends"]' : '.tour-network',
       content: (
         <div className="space-y-1">
           <h4 className="section-title text-base">Friends and groups</h4>
           <p className="section-copy text-sm">Manage friend requests, shared ledgers, and one-tap settlements here.</p>
         </div>
       ),
-      placement: 'top',
+      placement: isDesktop ? 'bottom' : 'top',
       tooltipComponent: CustomTooltip,
     },
   ];
 
   return (
     <Joyride
+      key={tourReplayKey}
       steps={steps}
       run={run}
       continuous

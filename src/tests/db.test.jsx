@@ -4,7 +4,10 @@ import {
   getGroups,
   getCategories,
   addExpense,
+  deleteExpense,
   getAggregatedBalances,
+  lookupContactForFriend,
+  classifyContactInput,
   searchUsers,
   sendFriendRequest,
   joinGroup,
@@ -260,32 +263,69 @@ describe('Database Services', () => {
     });
   });
 
-  describe('searchUsers', () => {
-    it('falls back to direct table search when RPC is unavailable', async () => {
+  describe('privacy-first contact lookup & searchUsers', () => {
+    it('blocks open directory searches by plain name or substring', async () => {
+      supabase.rpc = vi.fn();
+      supabase.from = vi.fn();
+
+      expect(classifyContactInput('alice').type).toBe('invalid_name_only');
+      expect(await lookupContactForFriend('alice')).toEqual([]);
+      expect(await searchUsers('alice')).toEqual([]);
+      expect(supabase.rpc).not.toHaveBeenCalled();
+      expect(supabase.from).not.toHaveBeenCalled();
+    });
+
+    it('resolves exact email or @username via lookup_user_for_friend RPC without self', async () => {
       supabase.auth.getUser = vi.fn().mockResolvedValue({
         data: { user: { id: 'user-123' } }
       });
 
-      supabase.rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'function not found' } });
-
-      const mockProfiles = [
-        { id: 'user-2', email: 'alice@example.com', display_name: 'Alice' }
+      const rpcMatches = [
+        { id: 'user-123', username: 'me', display_name: 'Me' },
+        { id: 'user-2', username: 'alice_k', display_name: 'Alice', matched_by: 'email' },
       ];
+      supabase.rpc = vi.fn().mockResolvedValue({ data: rpcMatches, error: null });
 
-      supabase.from = vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            or: vi.fn().mockReturnValue({
-              limit: vi.fn().mockReturnValue({
-                neq: vi.fn().mockResolvedValue({ data: mockProfiles, error: null })
-              })
-            })
-          })
-        })
+      const results = await lookupContactForFriend('Alice@Example.com');
+      expect(supabase.rpc).toHaveBeenCalledWith('lookup_user_for_friend', {
+        contact_input: 'Alice@Example.com',
+      });
+      expect(results).toEqual([
+        { id: 'user-2', username: 'alice_k', display_name: 'Alice', matched_by: 'email' },
+      ]);
+    });
+
+    it('falls back cleanly to search_users RPC and strips stranger emails', async () => {
+      supabase.auth.getUser = vi.fn().mockResolvedValue({
+        data: { user: { id: 'user-123' } }
       });
 
-      const results = await searchUsers('alice');
-      expect(results).toEqual(mockProfiles);
+      supabase.rpc = vi.fn()
+        .mockResolvedValueOnce({ data: null, error: { message: 'function not found' } })
+        .mockResolvedValueOnce({
+          data: [{ id: 'user-2', email: 'secret@example.com', username: 'alice_k', display_name: 'Alice' }],
+          error: null,
+        });
+
+      const results = await searchUsers('@alice_k');
+      expect(results).toEqual([
+        { id: 'user-2', username: 'alice_k', full_name: undefined, display_name: 'Alice', avatar_url: undefined, matched_by: 'username' },
+      ]);
+    });
+  });
+
+  describe('deleteExpense', () => {
+    it('rejects deleting an expense owned by another user when 0 rows match', async () => {
+      supabase.auth.getUser = vi.fn().mockResolvedValue({ data: { user: { id: 'user-123' } } });
+      supabase.from = vi.fn().mockReturnValue({
+        update: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            select: vi.fn().mockResolvedValue({ data: [], error: null }),
+          }),
+        }),
+      });
+
+      await expect(deleteExpense('exp-other')).rejects.toThrow(/creator/i);
     });
   });
 

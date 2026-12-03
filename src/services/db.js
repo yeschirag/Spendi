@@ -888,24 +888,26 @@ export const lookupContactForFriend = async (query) => {
     const user = await getCurrentUser().catch(() => null);
 
     // 1. Preferred SECURITY DEFINER RPC (strict exact match, strips stranger PII)
-    const { data, error } = await supabase.rpc('lookup_user_for_friend', { contact_input: trimmed });
-    if (!error && Array.isArray(data)) {
-      return data.filter((u) => !user?.id || u.id !== user.id);
-    }
+    if (typeof supabase.rpc === 'function') {
+      const rpcRes = (await supabase.rpc('lookup_user_for_friend', { contact_input: trimmed })) || {};
+      if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+        return rpcRes.data.filter((u) => !user?.id || u.id !== user.id);
+      }
 
-    // 2. Legacy RPC fallback
-    const { data: legacyData, error: legacyErr } = await supabase.rpc('search_users', { search_term: trimmed });
-    if (!legacyErr && Array.isArray(legacyData)) {
-      return legacyData
-        .filter((u) => !user?.id || u.id !== user.id)
-        .map(({ id, username, full_name, display_name, avatar_url }) => ({
-          id,
-          username,
-          full_name,
-          display_name,
-          avatar_url,
-          matched_by: classified.type,
-        }));
+      // 2. Legacy RPC fallback
+      const legacyRes = (await supabase.rpc('search_users', { search_term: trimmed })) || {};
+      if (!legacyRes.error && Array.isArray(legacyRes.data)) {
+        return legacyRes.data
+          .filter((u) => !user?.id || u.id !== user.id)
+          .map(({ id, username, full_name, display_name, avatar_url }) => ({
+            id,
+            username,
+            full_name,
+            display_name,
+            avatar_url,
+            matched_by: classified.type,
+          }));
+      }
     }
 
     return [];
@@ -1512,11 +1514,13 @@ export const joinGroup = async (token) => {
     if (!cleanToken) throw new Error(ERROR_MESSAGES.INVALID_INVITE);
 
     // 1. Secure SECURITY DEFINER RPC (works even when group_invites RLS restricts SELECT to admins)
-    const { data: rpcGroupId, error: rpcError } = await supabase.rpc('join_group_by_token', {
-      invite_token: cleanToken,
-    });
-    if (!rpcError && rpcGroupId) {
-      return rpcGroupId;
+    if (typeof supabase.rpc === 'function') {
+      const rpcRes = (await supabase.rpc('join_group_by_token', {
+        invite_token: cleanToken,
+      })) || {};
+      if (!rpcRes.error && rpcRes.data) {
+        return rpcRes.data;
+      }
     }
 
     // 2. Fallback direct lookup for legacy/unit mocks

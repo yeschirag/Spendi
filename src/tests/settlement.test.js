@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { computeSettlementPlan, getSettlementPlan, recordSettlement } from '../services/settlement';
+import { computeSettlementPlan, computePairwisePlan, getSettlementPlan, recordSettlement, deleteSettlement } from '../services/settlement';
 import * as db from '../services/db';
 import { supabase } from '../lib/supabase';
 
@@ -144,6 +144,49 @@ describe('Settlement planner', () => {
 
       await expect(recordSettlement({ payerId: 'user-b', payeeId: 'user-a', amount: 0 }))
         .rejects.toThrow('Missing or invalid settlement data');
+    });
+  });
+
+  describe('computePairwisePlan & deleteSettlement', () => {
+    it('computes direct unsimplified pairwise edges netted with settlements', () => {
+      const expenses = [
+        {
+          id: 'exp-1',
+          amount: 300,
+          expense_participants: [
+            { user_id: 'a', amount_paid: 300, amount_owed: 100 },
+            { user_id: 'b', amount_paid: 0, amount_owed: 100 },
+            { user_id: 'c', amount_paid: 0, amount_owed: 100 },
+          ],
+        },
+        {
+          id: 'exp-2',
+          amount: 120,
+          expense_participants: [
+            { user_id: 'b', amount_paid: 120, amount_owed: 60 },
+            { user_id: 'c', amount_paid: 0, amount_owed: 60 },
+          ],
+        },
+      ];
+      const settlements = [{ payer_id: 'b', payee_id: 'a', amount: 100 }];
+
+      const plan = computePairwisePlan(expenses, settlements);
+      expect(plan).toEqual([
+        { from_user_id: 'c', to_user_id: 'a', amount: 100 },
+        { from_user_id: 'c', to_user_id: 'b', amount: 60 },
+      ]);
+    });
+
+    it('throws when trying to undo an unauthorized settlement returning 0 rows', async () => {
+      supabase.from = vi.fn().mockReturnValue({
+        delete: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            select: vi.fn().mockResolvedValue({ data: [], error: null }),
+          }),
+        }),
+      });
+
+      await expect(deleteSettlement('settle-unauthorized')).rejects.toThrow(/undo/i);
     });
   });
 });
