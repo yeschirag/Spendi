@@ -27,12 +27,18 @@ export const AuthProvider = ({ children }) => {
       if (!data && userId) {
         const { data: { user: authUser } } = await supabase.auth.getUser();
         if (authUser) {
+          const emailPrefix = (authUser.email?.split('@')[0] || 'user').toLowerCase().replace(/[^a-z0-9_]/g, '') || 'user';
+          const fallbackHandle = `${emailPrefix}_${authUser.id.slice(0, 6)}`;
+          const fullName = authUser.user_metadata?.full_name?.trim() || null;
           const { data: newProfile, error: insertError } = await supabase
             .from('profiles')
             .insert([{
               id: authUser.id,
-              email: authUser.email,
-              full_name: authUser.user_metadata?.full_name,
+              email: authUser.email || null,
+              username: fallbackHandle,
+              full_name: fullName,
+              display_name: authUser.user_metadata?.display_name?.trim() || fullName,
+              phone: authUser.user_metadata?.phone?.trim() || null,
               avatar_url: authUser.user_metadata?.avatar_url
             }])
             .select()
@@ -103,15 +109,21 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
-  const signUp = (email, password, fullName, phone) => {
+  const resolveAuthRedirect = (redirectPath = '/dashboard') => {
+    const clean = typeof redirectPath === 'string' && redirectPath.startsWith('/') ? redirectPath : '/dashboard';
+    return `${window.location.origin}${clean}`;
+  };
+
+  const signUp = (email, password, fullName, phone, redirectPath = '/dashboard') => {
     return supabase.auth.signUp({
       email: String(email || '').trim(),
       password,
       options: {
-        emailRedirectTo: `${window.location.origin}/dashboard`,
+        emailRedirectTo: resolveAuthRedirect(redirectPath),
         data: {
           full_name: fullName?.trim(),
-          phone: phone?.trim()
+          display_name: fullName?.trim(),
+          phone: phone?.trim() || undefined,
         }
       }
     });
@@ -124,12 +136,18 @@ export const AuthProvider = ({ children }) => {
     });
   };
 
-  const signInWithGoogle = () => {
+  const signInWithGoogle = (redirectPath = '/dashboard') => {
     return supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/dashboard`
+        redirectTo: resolveAuthRedirect(redirectPath)
       }
+    });
+  };
+
+  const resetPassword = (email) => {
+    return supabase.auth.resetPasswordForEmail(String(email || '').trim(), {
+      redirectTo: resolveAuthRedirect('/profile'),
     });
   };
 
@@ -156,6 +174,12 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const updatePassword = async (newPassword) => {
+    const { data, error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) throw error;
+    return data;
+  };
+
   const value = {
     user,
     profile,
@@ -163,6 +187,8 @@ export const AuthProvider = ({ children }) => {
     login,
     signInWithGoogle,
     logout,
+    resetPassword,
+    updatePassword,
     updateProfile,
   };
 

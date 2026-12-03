@@ -44,9 +44,10 @@ const LEDGER_FILTERS = [
 ];
 
 export const Dashboard = () => {
-  const { expenses = [], balances, groups = [] } = useAppContext();
+  const { expenses = [], balances, groups = [], theme = 'dark' } = useAppContext();
   const { friends: friendRecords = [] } = useFriends();
   const navigate = useNavigate();
+  const isDark = theme === 'dark';
 
   const [scanOpen, setScanOpen] = useState(false);
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
@@ -126,15 +127,23 @@ export const Dashboard = () => {
         {
           label: 'Spend',
           data: values,
-          backgroundColor: values.map((_, idx) => (idx === 0 ? '#C23E17' : '#DDD6C9')),
-          hoverBackgroundColor: values.map((_, idx) => (idx === 0 ? '#A63310' : '#C9C0B0')),
+          backgroundColor: values.map((_, idx) =>
+            idx === 0
+              ? (isDark ? '#E86A42' : '#C23E17')
+              : (isDark ? '#323236' : '#DDD6C9')
+          ),
+          hoverBackgroundColor: values.map((_, idx) =>
+            idx === 0
+              ? (isDark ? '#F2754E' : '#A63310')
+              : (isDark ? '#424247' : '#C9C0B0')
+          ),
           borderRadius: 6,
           borderSkipped: false,
           maxBarThickness: 40,
         },
       ],
     };
-  }, [categoryBreakdown]);
+  }, [categoryBreakdown, isDark]);
 
   const chartOptions = useMemo(
     () => ({
@@ -143,10 +152,10 @@ export const Dashboard = () => {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: '#FDFBF7',
-          titleColor: '#1F1B16',
-          bodyColor: '#5E554A',
-          borderColor: 'rgba(31, 27, 22, 0.14)',
+          backgroundColor: isDark ? '#222225' : '#FDFBF7',
+          titleColor: isDark ? '#EDEDED' : '#1F1B16',
+          bodyColor: isDark ? '#A6A6AD' : '#5E554A',
+          borderColor: isDark ? 'rgba(237, 237, 237, 0.14)' : 'rgba(31, 27, 22, 0.14)',
           borderWidth: 1,
           padding: 10,
           displayColors: false,
@@ -160,23 +169,23 @@ export const Dashboard = () => {
           grid: { display: false },
           border: { display: false },
           ticks: {
-            color: '#766D62',
+            color: isDark ? '#86868E' : '#766D62',
             font: { family: "'IBM Plex Mono', monospace", size: 11 },
           },
         },
         y: {
           beginAtZero: true,
           border: { display: false },
-          grid: { color: 'rgba(31, 27, 22, 0.07)' },
+          grid: { color: isDark ? 'rgba(237, 237, 237, 0.07)' : 'rgba(31, 27, 22, 0.07)' },
           ticks: {
-            color: '#766D62',
+            color: isDark ? '#86868E' : '#766D62',
             font: { family: "'IBM Plex Mono', monospace", size: 11 },
             callback: (val) => `₹${Number(val).toLocaleString('en-IN')}`,
           },
         },
       },
     }),
-    []
+    [isDark]
   );
 
   const filteredLedger = useMemo(() => {
@@ -227,7 +236,19 @@ export const Dashboard = () => {
           amount: String(d.amount || ''),
           date: d.date || '',
           category: d.category || 'other',
-        }).toString()}`
+        }).toString()}`,
+        {
+          state: {
+            receiptData: {
+              merchant: d.title,
+              currency: d.currency || ocr.currency || 'INR',
+              invoiceNumber: d.invoiceNumber || ocr.invoiceNumber || null,
+              paymentMethod: d.paymentMethod || ocr.paymentMethod || null,
+              items: d.items || ocr.items || [],
+              breakdown: d.breakdown || ocr.breakdown || null,
+            },
+          },
+        }
       );
     } catch {
       navigate('/add-expense');
@@ -404,7 +425,7 @@ export const Dashboard = () => {
                 <button
                   type="button"
                   onClick={() => navigate('/friends')}
-                  className="text-xs font-medium text-[var(--color-accent)] hover:underline"
+                  className="text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
                 >
                   View all ({friendRecords.length})
                 </button>
@@ -456,7 +477,7 @@ export const Dashboard = () => {
                 <button
                   type="button"
                   onClick={() => setCreateGroupOpen(true)}
-                  className="text-xs font-medium text-[var(--color-accent)] hover:underline"
+                  className="text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
                 >
                   New group
                 </button>
@@ -603,7 +624,7 @@ export const Dashboard = () => {
                 <button
                   type="button"
                   onClick={() => navigate('/history')}
-                  className="text-xs font-medium text-[var(--color-accent)] hover:underline inline-flex items-center gap-1"
+                  className="text-xs font-medium text-[var(--color-accent-ink)] hover:underline inline-flex items-center gap-1"
                 >
                   <span>View full history</span>
                   <ArrowRight size={13} strokeWidth={1.5} />

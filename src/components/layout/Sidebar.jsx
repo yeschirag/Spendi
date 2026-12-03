@@ -3,11 +3,11 @@ import { useAppContext } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { LayoutDashboard, Receipt, UserPlus, Users, History, Settings, LogOut, LogIn, X } from 'lucide-react';
+import { LayoutDashboard, Receipt, UserPlus, Users, History, Settings, LogOut, LogIn, X, Sun, Moon } from 'lucide-react';
 import { SpendiLogo } from '../ui/SpendiLogo';
 
 export const Sidebar = ({ isOpen, onClose }) => {
-  const { user } = useAppContext() || { user: null };
+  const { user, theme = 'dark', toggleTheme } = useAppContext() || { user: null };
   const { logout, profile } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -55,7 +55,7 @@ export const Sidebar = ({ isOpen, onClose }) => {
             : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-neutral-bg)]'
         }`}
       >
-        <Icon size={16} strokeWidth={1.5} className={active ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]'} />
+        <Icon size={16} strokeWidth={1.5} className={active ? 'text-[var(--color-accent-ink)]' : 'text-[var(--color-text-muted)]'} />
         <span>{label}</span>
       </button>
     );
@@ -73,7 +73,7 @@ export const Sidebar = ({ isOpen, onClose }) => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
-            className="fixed inset-0 bg-[#1F1B16]/40 z-50"
+            className="fixed inset-0 bg-[var(--color-scrim)] z-50"
             onClick={onClose}
             aria-hidden="true"
           />
@@ -108,11 +108,23 @@ export const Sidebar = ({ isOpen, onClose }) => {
 
               <div className="px-3 pt-6 pb-1 text-xs font-medium text-[var(--color-text-muted)]">Account</div>
               {navRow('/profile', 'Profile', Settings)}
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="w-full h-10 px-3 rounded-[var(--radius-sm)] flex items-center gap-3 text-sm font-medium text-left text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-neutral-bg)] transition-colors duration-150"
+              >
+                {theme === 'dark' ? (
+                  <Sun size={16} strokeWidth={1.5} className="text-[var(--color-text-muted)]" />
+                ) : (
+                  <Moon size={16} strokeWidth={1.5} className="text-[var(--color-text-muted)]" />
+                )}
+                <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+              </button>
             </nav>
 
             <div className="p-4 border-t border-[var(--color-border)]">
               <div className="flex items-center gap-3 p-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)]">
-                <div className="w-9 h-9 rounded-full border border-[var(--color-border)] flex items-center justify-center shrink-0 overflow-hidden bg-[var(--color-accent-tint)] text-[var(--color-accent)]">
+                <div className="w-9 h-9 rounded-full border border-[var(--color-border)] flex items-center justify-center shrink-0 overflow-hidden bg-[var(--color-accent-tint)] text-[var(--color-accent-ink)]">
                   {user ? (
                     avatarUrl ? (
                       <img src={avatarUrl} alt="Profile" className="w-full h-full object-cover" />

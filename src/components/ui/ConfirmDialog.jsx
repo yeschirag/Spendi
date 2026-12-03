@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle, X } from 'lucide-react';
+import { useModalFocus } from '../../hooks/useModalFocus';
 
 export const ConfirmDialog = ({
   open,
@@ -11,14 +12,8 @@ export const ConfirmDialog = ({
   onConfirm,
   onCancel,
 }) => {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') onCancel?.();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onCancel]);
+  const panelRef = useRef(null);
+  useModalFocus(open, panelRef, onCancel);
 
   return (
     <AnimatePresence>
@@ -29,11 +24,12 @@ export const ConfirmDialog = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="absolute inset-0 bg-[#1F1B16]/45"
+            className="absolute inset-0 bg-[var(--color-scrim)]"
             onClick={onCancel}
             aria-hidden="true"
           />
           <motion.div
+            ref={panelRef}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="confirm-dialog-title"
@@ -52,7 +48,7 @@ export const ConfirmDialog = ({
                       : 'tag-accent'
                   }`}
                 >
-                  <AlertTriangle size={17} strokeWidth={1.5} />
+                  <AlertTriangle size={17} strokeWidth={1.5} aria-hidden="true" />
                 </div>
                 <h2 id="confirm-dialog-title" className="section-title text-lg">
                   {title}
@@ -61,10 +57,10 @@ export const ConfirmDialog = ({
               <button
                 type="button"
                 onClick={onCancel}
-                className="p-1.5 rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)] transition-colors"
+                className="icon-btn text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)]"
                 aria-label="Close"
               >
-                <X size={16} strokeWidth={1.5} />
+                <X size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
             </div>
 

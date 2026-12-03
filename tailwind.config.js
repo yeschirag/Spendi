@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: [
     './pages/**/*.{js,jsx}',
     './components/**/*.{js,jsx}',
@@ -51,10 +52,14 @@ export default {
         },
       },
       borderRadius: {
+        DEFAULT: 'var(--radius-sm)',
         lg: 'var(--radius-lg)',
+        xl: 'var(--radius-lg)',
+        '2xl': 'calc(var(--radius-lg) + 4px)',
         md: 'var(--radius-md)',
         sm: 'var(--radius-sm)',
         xs: 'var(--radius-xs)',
+        pill: 'var(--radius-pill)',
       },
       fontFamily: {
         display: 'var(--font-display)',

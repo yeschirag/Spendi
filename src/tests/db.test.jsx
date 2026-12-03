@@ -7,7 +7,9 @@ import {
   getAggregatedBalances,
   searchUsers,
   sendFriendRequest,
-  joinGroup
+  joinGroup,
+  serializeReceiptDescription,
+  parseReceiptDescription
 } from '../services/db';
 import { supabase } from '../lib/supabase';
 
@@ -347,6 +349,29 @@ describe('Database Services', () => {
 
       const groupId = await joinGroup('abc123token');
       expect(groupId).toBe('group-55');
+    });
+  });
+
+  describe('Receipt Description Serialization', () => {
+    it('round-trips digitalized receipt items and preserves plain notes', () => {
+      const payload = serializeReceiptDescription({
+        merchant: 'Blue Tokai',
+        currency: 'INR',
+        invoiceNumber: 'BT-42',
+        paymentMethod: 'UPI',
+        items: [{ id: '1', name: 'Latte', qty: 2, unitPrice: 220, totalPrice: 440 }],
+        breakdown: { subtotal: 440, taxes: [{ label: 'GST', amount: 22 }], fees: [], discount: 0, roundOff: 0, taxesTotal: 22, feesTotal: 0 },
+      }, 'Morning coffee');
+
+      const parsed = parseReceiptDescription(payload);
+      expect(parsed.notes).toBe('Morning coffee');
+      expect(parsed.receiptData.merchant).toBe('Blue Tokai');
+      expect(parsed.receiptData.invoiceNumber).toBe('BT-42');
+      expect(parsed.receiptData.items).toHaveLength(1);
+
+      const plainParsed = parseReceiptDescription('Regular dinner');
+      expect(plainParsed.receiptData).toBeNull();
+      expect(plainParsed.notes).toBe('Regular dinner');
     });
   });
 });

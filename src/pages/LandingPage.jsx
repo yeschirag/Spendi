@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowRight, ChevronDown, Menu, RotateCcw, X } from 'lucide-react';
 import { SpendiLogo } from '../components/ui/SpendiLogo';
+import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { formatINR } from '../utils/format';
 
 const SplitCalculator = () => {
@@ -238,7 +239,7 @@ const FAQAccordion = () => {
               type="button"
               onClick={() => setOpenIndex(isOpen ? null : idx)}
               aria-expanded={isOpen}
-              className="flex w-full items-center justify-between gap-4 py-5 text-left transition-colors duration-150 hover:text-[var(--color-accent)]"
+              className="flex w-full items-center justify-between gap-4 py-5 text-left transition-colors duration-150 hover:text-[var(--color-accent-ink)]"
             >
               <span className="font-display font-medium text-base sm:text-lg text-[var(--color-text-primary)]">
                 {faq.q}
@@ -349,7 +350,8 @@ export const LandingPage = () => {
             </button>
           </div>
 
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-2">
+            <ThemeToggle />
             {!user && (
               <Link to="/auth" className="button-quiet">
                 Log in
@@ -364,15 +366,18 @@ export const LandingPage = () => {
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsMenuOpen((value) => !value)}
-            className="md:hidden button-secondary p-2.5"
-            aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            aria-expanded={isMenuOpen}
-          >
-            {isMenuOpen ? <X size={18} strokeWidth={1.5} /> : <Menu size={18} strokeWidth={1.5} />}
-          </button>
+          <div className="flex items-center gap-1.5 md:hidden">
+            <ThemeToggle />
+            <button
+              type="button"
+              onClick={() => setIsMenuOpen((value) => !value)}
+              className="button-secondary p-2.5"
+              aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={isMenuOpen}
+            >
+              {isMenuOpen ? <X size={18} strokeWidth={1.5} /> : <Menu size={18} strokeWidth={1.5} />}
+            </button>
+          </div>
 
           <AnimatePresence>
             {isMenuOpen && (

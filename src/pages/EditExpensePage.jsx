@@ -5,6 +5,7 @@ import { ArrowLeft, Trash2, Edit2, Save, Check, ChevronDown } from 'lucide-react
 import { computeFinalSplits, getSplitTotal } from '../utils/splits';
 import { formatINR } from '../utils/format';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { DigitalReceiptCard } from '../components/expenses/DigitalReceiptCard';
 import { useToast } from '../components/ui/toast-context';
 
 const FALLBACK_CATEGORIES = [
@@ -81,6 +82,8 @@ const ExpenseEditor = ({
   const [splitWith, setSplitWith] = useState(initialSplitWith);
   const [splitType, setSplitType] = useState(initialSplitType);
   const [splitsData, setSplitsData] = useState(expense.splitsData || {});
+  const [receiptData, setReceiptData] = useState(expense.receiptData || null);
+  const [itemAssignees, setItemAssignees] = useState({});
 
   const amountNum = parseFloat(amount) || 0;
 
@@ -93,6 +96,8 @@ const ExpenseEditor = ({
     setSplitWith(initialSplitWith);
     setSplitType(initialSplitType);
     setSplitsData(expense.splitsData || {});
+    setReceiptData(expense.receiptData || null);
+    setItemAssignees({});
     setIsEditing(false);
   };
 
@@ -122,6 +127,24 @@ const ExpenseEditor = ({
     [amountNum, splitWith, splitType, splitsData]
   );
 
+  const toggleItemAssignee = (itemId, person) => {
+    if (!isEditing) return;
+    setItemAssignees((prev) => {
+      const current = Array.isArray(prev[itemId]) && prev[itemId].length > 0 ? prev[itemId] : splitWith;
+      const exists = current.includes(person);
+      const next = exists ? current.filter((p) => p !== person) : [...current, person];
+      if (next.length === 0) return prev;
+      return { ...prev, [itemId]: next };
+    });
+  };
+
+  const applyItemizedSplits = (shares) => {
+    if (!isEditing || !shares) return;
+    setSplitType('exact');
+    setSplitsData(shares);
+    toast.success('Applied itemized split to exact shares');
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!isValidForm()) return;
@@ -138,6 +161,8 @@ const ExpenseEditor = ({
         splitType: splitType === 'exact' ? 'custom' : splitType,
         splitsData: finalSplitsPreview,
         groupId,
+        receiptData,
+        description: expense.notes || undefined,
       });
 
       setIsEditing(false);
@@ -289,6 +314,22 @@ const ExpenseEditor = ({
                 )}
               </div>
             </div>
+
+            {receiptData && (
+              <div className="pt-4 border-t border-[var(--color-border)] space-y-2">
+                <DigitalReceiptCard
+                  receipt={receiptData}
+                  totalAmount={amountNum}
+                  editable={isEditing}
+                  showSplitter={isEditing}
+                  participants={splitWith}
+                  itemAssignees={itemAssignees}
+                  onChangeReceipt={setReceiptData}
+                  onToggleAssignee={toggleItemAssignee}
+                  onApplyItemSplit={applyItemizedSplits}
+                />
+              </div>
+            )}
 
             <div className="pt-4 border-t border-[var(--color-border)] space-y-3">
               <span className="block text-sm font-medium text-[var(--color-text-primary)]">Split method</span>

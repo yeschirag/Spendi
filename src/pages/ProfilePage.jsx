@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { ArrowLeft, User, Settings, LogOut } from 'lucide-react';
+import { useAppContext } from '../context/AppContext';
+import { ArrowLeft, User, Settings, LogOut, Sun, Moon } from 'lucide-react';
 import { useToast } from '../components/ui/toast-context';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { formatDate } from '../utils/format';
 
 export const ProfilePage = () => {
   const { user, profile, logout, updateProfile } = useAuth();
+  const { theme = 'dark', toggleTheme } = useAppContext() || {};
   const navigate = useNavigate();
   const toast = useToast();
 
@@ -134,6 +136,26 @@ export const ProfilePage = () => {
 
             <div className="divide-y divide-[var(--color-border)] text-sm border-t border-[var(--color-border)]">
               <div className="py-3 flex justify-between items-center gap-4">
+                <span className="text-[var(--color-text-muted)]">Appearance</span>
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="button-secondary text-xs px-3 py-1.5"
+                >
+                  {theme === 'dark' ? (
+                    <>
+                      <Moon size={14} strokeWidth={1.5} />
+                      <span>Dark mode</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sun size={14} strokeWidth={1.5} />
+                      <span>Light mode</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <div className="py-3 flex justify-between items-center gap-4">
                 <span className="text-[var(--color-text-muted)]">Currency</span>
                 <span className="data-number font-medium">INR (₹)</span>
               </div>
@@ -145,7 +167,7 @@ export const ProfilePage = () => {
                     window.localStorage.removeItem('spendi_tour_completed');
                     navigate('/dashboard');
                   }}
-                  className="text-sm font-medium text-[var(--color-accent)] hover:underline"
+                  className="text-sm font-medium text-[var(--color-accent-ink)] hover:underline"
                 >
                   Replay tour
                 </button>

@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useAppContext } from '../../context/AppContext';
 import { useFriends } from '../../context/FriendContext';
 import { SpendiLogo } from '../ui/SpendiLogo';
+import { ThemeToggle } from '../ui/ThemeToggle';
 import { formatINR } from '../../utils/format';
 
 export const Header = ({ onToggleMenu }) => {
@@ -142,7 +143,9 @@ export const Header = ({ onToggleMenu }) => {
         </nav>
       </div>
 
-      <div ref={actionsRef} className="flex items-center gap-2 relative shrink-0">
+      <div ref={actionsRef} className="flex items-center gap-1.5 sm:gap-2 relative shrink-0">
+        <ThemeToggle />
+
         {/* Notifications dropdown */}
         <div className="relative">
           <button
@@ -191,7 +194,7 @@ export const Header = ({ onToggleMenu }) => {
                         className="w-full flex items-center justify-between gap-3 p-2.5 rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] hover:bg-[var(--color-surface-sunken-hover)] text-left transition-colors"
                       >
                         <span className="flex items-center gap-2 text-xs font-medium text-[var(--color-text-primary)]">
-                          <UserPlus size={15} strokeWidth={1.5} className="text-[var(--color-accent)]" />
+                          <UserPlus size={15} strokeWidth={1.5} className="text-[var(--color-accent-ink)]" />
                           <span>{incomingRequests.length} friend request{incomingRequests.length > 1 ? 's' : ''}</span>
                         </span>
                         <ArrowRight size={14} strokeWidth={1.5} className="text-[var(--color-text-muted)]" />

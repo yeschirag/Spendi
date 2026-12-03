@@ -170,13 +170,18 @@ export const HistoryPage = () => {
                         <CategoryIcon slug={catSlug} size={16} />
                       </div>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <span className="text-sm font-medium text-[var(--color-text-primary)] truncate">
                             {expense.title}
                           </span>
                           <span className="hidden sm:inline-block tag-neutral px-2 py-0.5 text-xs capitalize shrink-0">
                             {catSlug}
                           </span>
+                          {expense.receiptData?.items?.length > 0 && (
+                            <span className="inline-block tag-neutral px-2 py-0.5 text-[11px] font-mono shrink-0">
+                              {expense.receiptData.items.length} {expense.receiptData.items.length === 1 ? 'item' : 'items'}
+                            </span>
+                          )}
                         </div>
                         <div className="text-xs text-[var(--color-text-muted)] mt-0.5 truncate">
                           {formatDate(expense.date)} · Paid by {expense.paidBy} ·{' '}

@@ -1,24 +1,31 @@
-import { useState, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { X, Users } from 'lucide-react';
+import { X, Users, Check } from 'lucide-react';
 import { createGroup } from '../../services/db';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../ui/toast-context';
+import { useFriends } from '../../context/FriendContext';
+import { useAppContext } from '../../context/AppContext';
+import { useModalFocus } from '../../hooks/useModalFocus';
 
 export const CreateGroupModal = ({ onClose, onSuccess }) => {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [selectedFriendIds, setSelectedFriendIds] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
   const toast = useToast();
+  const { friends = [] } = useFriends() || {};
+  const { refreshData } = useAppContext() || {};
+  const dialogRef = useRef(null);
 
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  useModalFocus(true, dialogRef, onClose);
+
+  const toggleMember = (uid) => {
+    setSelectedFriendIds((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+    );
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -26,7 +33,8 @@ export const CreateGroupModal = ({ onClose, onSuccess }) => {
 
     setIsSubmitting(true);
     try {
-      const group = await createGroup(name.trim(), description.trim());
+      const group = await createGroup(name.trim(), description.trim(), selectedFriendIds);
+      await refreshData?.();
       if (onSuccess) onSuccess(group);
       onClose();
       navigate(`/group/${group.id}`);
@@ -38,9 +46,10 @@ export const CreateGroupModal = ({ onClose, onSuccess }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 overscroll-contain">
-      <div className="absolute inset-0 bg-[#1F1B16]/45" onClick={onClose} aria-hidden="true" />
+    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 overscroll-contain">
+      <div className="absolute inset-0 bg-[var(--color-scrim)]" onClick={onClose} aria-hidden="true" />
       <motion.div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-group-title"
@@ -51,16 +60,16 @@ export const CreateGroupModal = ({ onClose, onSuccess }) => {
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--color-border)] shrink-0">
           <div className="flex items-center gap-2.5">
-            <Users size={18} strokeWidth={1.5} className="text-[var(--color-accent)]" />
+            <Users size={18} strokeWidth={1.5} className="text-[var(--color-accent-ink)]" aria-hidden="true" />
             <h3 id="create-group-title" className="section-title text-lg">New group</h3>
           </div>
           <button
             type="button"
-            className="p-1.5 rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)] transition-colors"
+            className="icon-btn text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)]"
             onClick={onClose}
             aria-label="Close"
           >
-            <X size={18} strokeWidth={1.5} />
+            <X size={18} strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
 
@@ -72,7 +81,9 @@ export const CreateGroupModal = ({ onClose, onSuccess }) => {
             <input
               id="new-group-name"
               type="text"
-              placeholder="Goa trip, Flat 4B"
+              name="groupName"
+              autoComplete="off"
+              placeholder="Goa trip, Flat 4B…"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -86,12 +97,39 @@ export const CreateGroupModal = ({ onClose, onSuccess }) => {
             </label>
             <textarea
               id="new-group-desc"
-              placeholder="What is this group for?"
+              name="groupDescription"
+              placeholder="What is this group for?…"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="field min-h-[88px] resize-none"
+              className="field min-h-[84px] resize-none"
             />
           </div>
+
+          {friends.length > 0 && (
+            <div className="space-y-2">
+              <span className="block text-sm font-medium text-[var(--color-text-primary)]">
+                Add friends <span className="text-[var(--color-text-muted)] font-normal">(optional)</span>
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {friends.map((f) => {
+                  const label = f.display_name || f.full_name || f.username || 'Friend';
+                  const active = selectedFriendIds.includes(f.id);
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => toggleMember(f.id)}
+                      aria-pressed={active}
+                      className={`chip ${active ? 'chip-active' : ''}`}
+                    >
+                      {active && <Check size={12} strokeWidth={2.2} aria-hidden="true" />}
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <button type="button" className="button-secondary" onClick={onClose}>

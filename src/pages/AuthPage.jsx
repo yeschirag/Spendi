@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { Eye, EyeOff, Loader2, Lock, Mail, Phone, ShieldCheck, User } from 'lucide-react';
 import { SettlementRibbon } from '../components/ui/SettlementRibbon';
 import { SpendiLogo } from '../components/ui/SpendiLogo';
+import { ThemeToggle } from '../components/ui/ThemeToggle';
 
 const GoogleMark = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
@@ -78,7 +79,10 @@ export const AuthPage = () => {
       <div className="mx-auto grid w-full max-w-6xl gap-6 lg:grid-cols-[0.95fr_1.05fr] lg:items-stretch">
         <aside className="panel-strong hidden lg:flex lg:flex-col lg:justify-between p-8 xl:p-10 animate-fade-rise">
           <div className="space-y-8">
-            <SpendiLogo to="/" />
+            <div className="flex items-center justify-between gap-4">
+              <SpendiLogo to="/" />
+              <ThemeToggle />
+            </div>
 
             <div className="space-y-3">
               <h1 className="section-title text-4xl leading-[1.1]">
@@ -113,8 +117,9 @@ export const AuthPage = () => {
         </aside>
 
         <section className="panel-strong flex flex-col justify-center p-6 sm:p-10 lg:p-12 animate-fade-rise">
-          <div className="lg:hidden mb-6">
+          <div className="lg:hidden mb-6 flex items-center justify-between gap-4">
             <SpendiLogo to="/" />
+            <ThemeToggle />
           </div>
 
           <div className="max-w-md w-full mx-auto">

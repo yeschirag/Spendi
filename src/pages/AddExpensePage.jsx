@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -14,6 +14,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { ReceiptOCR } from '../components/modals/ReceiptOCR';
+import { DigitalReceiptCard } from '../components/expenses/DigitalReceiptCard';
 import { CategoryIcon } from '../utils/icons';
 import { CategoryModal } from '../components/modals/CategoryModal';
 import { addCustomCategory } from '../services/db';
@@ -47,9 +48,11 @@ export const AddExpensePage = () => {
   const navigate = useNavigate();
   const toast = useToast();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
 
   const initialGroupId = searchParams.get('group') || '';
-  const prefillTitle = searchParams.get('title') || '';
+  const initialReceipt = location.state?.receiptData || null;
+  const prefillTitle = searchParams.get('title') || initialReceipt?.merchant || '';
   const prefillAmount = searchParams.get('amount') || '';
   const prefillDate = searchParams.get('date') || '';
   const prefillCategory = searchParams.get('category') || '';
@@ -64,6 +67,8 @@ export const AddExpensePage = () => {
   const [paidBy, setPaidBy] = useState('You');
   const [splitType, setSplitType] = useState('equal');
   const [splitsData, setSplitsData] = useState({});
+  const [receiptData, setReceiptData] = useState(initialReceipt);
+  const [itemAssignees, setItemAssignees] = useState({});
   const [isOcrOpen, setIsOcrOpen] = useState(false);
   const [isCatOpen, setIsCatOpen] = useState(false);
   const [receiptFileName, setReceiptFileName] = useState('');
@@ -212,6 +217,7 @@ export const AddExpensePage = () => {
         splitType: splitType === 'exact' ? 'custom' : splitType,
         splitsData: finalSplitsPreview,
         groupId: selectedGroupId || null,
+        receiptData,
       });
       toast.success('Expense saved');
       navigate(selectedGroupId ? `/group/${selectedGroupId}` : '/dashboard');
@@ -230,8 +236,46 @@ export const AddExpensePage = () => {
     }
     if (ocrData.date) setDate(ocrData.date);
     if (ocrData.category) setCategory(ocrData.category);
+
+    const nextReceipt = ocrData.receiptData || (
+      ocrData.items || ocrData.breakdown || ocrData.invoiceNumber || ocrData.paymentMethod
+        ? {
+            merchant: ocrData.title || ocrData.merchant || null,
+            currency: ocrData.currency || 'INR',
+            invoiceNumber: ocrData.invoiceNumber || null,
+            paymentMethod: ocrData.paymentMethod || null,
+            items: Array.isArray(ocrData.items) ? ocrData.items : [],
+            breakdown: ocrData.breakdown || null,
+          }
+        : null
+    );
+    if (nextReceipt) {
+      setReceiptData(nextReceipt);
+      setItemAssignees({});
+    }
     setFormError(null);
     setIsOcrOpen(false);
+  };
+
+  const toggleItemAssignee = (itemId, person) => {
+    setItemAssignees((prev) => {
+      const current = Array.isArray(prev[itemId]) && prev[itemId].length > 0 ? prev[itemId] : splitWith;
+      const exists = current.includes(person);
+      const next = exists ? current.filter((p) => p !== person) : [...current, person];
+      if (next.length === 0) return prev;
+      return { ...prev, [itemId]: next };
+    });
+  };
+
+  const applyItemizedSplits = (shares) => {
+    if (!shares) return;
+    Object.keys(shares).forEach((name) => {
+      lastAutoRef.current[name] = undefined;
+    });
+    setSplitType('exact');
+    setSplitsData(shares);
+    setFormError(null);
+    toast.success('Applied itemized split to exact shares');
   };
 
   const processDroppedReceipt = async (file) => {
@@ -281,6 +325,8 @@ export const AddExpensePage = () => {
     setSplitWith(['You']);
     setSplitType('equal');
     setSplitsData({});
+    setReceiptData(null);
+    setItemAssignees({});
     setReceiptFileName('');
     setFormError(null);
   };
@@ -464,6 +510,38 @@ export const AddExpensePage = () => {
                 })}
               </div>
             </div>
+
+            {/* Digitalized Receipt Breakdown & Interactive Item Splitter */}
+            {receiptData && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-[var(--color-text-primary)]">
+                    Extracted receipt items
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReceiptData(null);
+                      setItemAssignees({});
+                    }}
+                    className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-negative)] transition-colors"
+                  >
+                    Remove receipt data
+                  </button>
+                </div>
+                <DigitalReceiptCard
+                  receipt={receiptData}
+                  totalAmount={amountNum}
+                  editable
+                  showSplitter
+                  participants={splitWith}
+                  itemAssignees={itemAssignees}
+                  onChangeReceipt={setReceiptData}
+                  onToggleAssignee={toggleItemAssignee}
+                  onApplyItemSplit={applyItemizedSplits}
+                />
+              </div>
+            )}
 
             {/* Split method */}
             <div className="space-y-2">

@@ -3,6 +3,7 @@ import { Upload, Camera, Loader2, CheckCircle2, AlertCircle, X, ChevronDown } fr
 import { processReceiptImage, validateOCRResult, formatOCRForUI } from '../../services/ocr';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAppContext } from '../../context/AppContext';
+import { DigitalReceiptCard } from '../expenses/DigitalReceiptCard';
 
 const FALLBACK_CATEGORIES = [
   { slug: 'food', name: 'Food & Drinks' },
@@ -82,7 +83,18 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
 
   const handleConfirm = () => {
     if (result) {
-      onExtract(result);
+      onExtract({
+        ...result,
+        merchant: result.title,
+        receiptData: {
+          merchant: result.title,
+          currency: result.currency || 'INR',
+          invoiceNumber: result.invoiceNumber || null,
+          paymentMethod: result.paymentMethod || null,
+          items: Array.isArray(result.items) ? result.items : [],
+          breakdown: result.breakdown || null,
+        },
+      });
       handleClose();
     }
   };
@@ -96,7 +108,7 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="fixed inset-0 bg-[#1F1B16]/45"
+            className="fixed inset-0 bg-[var(--color-scrim)]"
             onClick={handleClose}
             aria-hidden="true"
           />
@@ -109,7 +121,7 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.97, opacity: 0, y: 4 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 panel-strong w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden"
+            className={`relative z-10 panel-strong w-full ${result ? 'max-w-xl' : 'max-w-md'} max-h-[90vh] flex flex-col overflow-hidden transition-[max-width] duration-200`}
           >
             <div className="px-6 py-4 border-b border-[var(--color-border)] flex items-center justify-between shrink-0">
               <div>
@@ -211,7 +223,7 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
 
                         <div className="space-y-1.5">
                           <label htmlFor="ocr-category" className="block text-xs font-medium text-[var(--color-text-secondary)]">
-                            Category {result.confidence.category < 60 && <span className="text-[var(--color-warning)]">(verify)</span>}
+                            Category {(result.confidence?.category ?? 100) < 60 && <span className="text-[var(--color-warning)]">(verify)</span>}
                           </label>
                           <div className="relative">
                             <select
@@ -226,10 +238,31 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
                                 </option>
                               ))}
                             </select>
-                            <ChevronDown size={14} strokeWidth={1.5} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
+                            <ChevronDown size={14} strokeWidth={1.5} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
                           </div>
                         </div>
                       </div>
+
+                      <DigitalReceiptCard
+                        receipt={{
+                          merchant: result.title,
+                          currency: result.currency || 'INR',
+                          invoiceNumber: result.invoiceNumber || null,
+                          paymentMethod: result.paymentMethod || null,
+                          items: result.items || [],
+                          breakdown: result.breakdown || null,
+                        }}
+                        totalAmount={parseFloat(result.amount) || 0}
+                        editable
+                        compact
+                        onChangeReceipt={(updated) =>
+                          setResult((prev) => ({
+                            ...prev,
+                            items: updated.items,
+                            breakdown: updated.breakdown,
+                          }))
+                        }
+                      />
                     </div>
                   )}
 

@@ -139,7 +139,7 @@ export const AppTour = () => {
       styles={{
         options: {
           zIndex: 10000,
-          overlayColor: 'rgba(31, 27, 22, 0.55)',
+          overlayColor: 'rgba(0, 0, 0, 0.65)',
         },
       }}
     />

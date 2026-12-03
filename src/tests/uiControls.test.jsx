@@ -15,6 +15,7 @@ const mockRemoveExpense = vi.fn().mockResolvedValue({});
 const mockRefreshData = vi.fn().mockResolvedValue({});
 const mockUpdateProfile = vi.fn().mockResolvedValue({ display_name: 'Chirag' });
 const mockRecordSettlement = vi.fn().mockResolvedValue({});
+const mockToggleTheme = vi.fn();
 
 const mockUser = {
   id: 'user-1',
@@ -86,7 +87,8 @@ vi.mock('../context/AppContext', () => ({
       { id: 'cat-2', slug: 'transport', name: 'Transport' },
     ],
     groups: mockGroups,
-    theme: 'light',
+    theme: 'dark',
+    toggleTheme: mockToggleTheme,
     addExpense: mockAddExpense,
     editExpense: mockEditExpense,
     removeExpense: mockRemoveExpense,
@@ -190,12 +192,16 @@ describe('Revamped UI controls & interactive fixes', () => {
     expect(screen.getByRole('button', { name: 'Replay walkthrough' })).toBeInTheDocument();
   });
 
-  it('Sidebar and ProfilePage exclude dark mode controls and ProfilePage saves display name', async () => {
+  it('Sidebar and ProfilePage provide theme toggle controls and ProfilePage saves display name', async () => {
     wrap(<Sidebar isOpen onClose={vi.fn()} />);
-    expect(screen.queryByText(/dark mode|monsoon night|light paper/i)).not.toBeInTheDocument();
+    const sidebarThemeBtn = screen.getByRole('button', { name: 'Light mode' });
+    fireEvent.click(sidebarThemeBtn);
+    expect(mockToggleTheme).toHaveBeenCalledTimes(1);
 
     wrap(<ProfilePage />);
-    expect(screen.queryByText(/dark mode|monsoon night|paper light/i)).not.toBeInTheDocument();
+    const profileThemeBtn = screen.getByRole('button', { name: 'Dark mode' });
+    fireEvent.click(profileThemeBtn);
+    expect(mockToggleTheme).toHaveBeenCalledTimes(2);
 
     const input = screen.getByLabelText('Display name');
     fireEvent.change(input, { target: { value: 'Chirag Verma' } });
@@ -203,6 +209,70 @@ describe('Revamped UI controls & interactive fixes', () => {
 
     await waitFor(() => {
       expect(mockUpdateProfile).toHaveBeenCalledWith({ display_name: 'Chirag Verma' });
+    });
+  });
+
+  it('AddExpensePage digitalizes receipt items, splits per item with taxes prorated, and saves receiptData', async () => {
+    const sampleReceipt = {
+      merchant: 'Zomato Food Delivery',
+      currency: 'INR',
+      invoiceNumber: 'ZMT-1001',
+      paymentMethod: 'UPI',
+      items: [
+        { id: 'item-1', name: 'Paneer Tikka', qty: 1, unitPrice: 300, totalPrice: 300 },
+        { id: 'item-2', name: 'Cold Coffee', qty: 1, unitPrice: 100, totalPrice: 100 },
+      ],
+      breakdown: {
+        subtotal: 400,
+        taxes: [{ label: 'GST', amount: 20 }],
+        fees: [],
+        discount: 0,
+        roundOff: 0,
+        taxesTotal: 20,
+        feesTotal: 0,
+      },
+    };
+
+    render(
+      <MotionConfig reducedMotion="user">
+        <MemoryRouter
+          initialEntries={[
+            {
+              pathname: '/add-expense',
+              search: '?title=Zomato%20Food%20Delivery&amount=420&date=2026-05-18&category=food',
+              state: { receiptData: sampleReceipt },
+            },
+          ]}
+        >
+          <AddExpensePage />
+        </MemoryRouter>
+      </MotionConfig>
+    );
+
+    expect(screen.getByTestId('digital-receipt-card')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Paneer Tikka')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Cold Coffee')).toBeInTheDocument();
+    expect(screen.getByText('#ZMT-1001')).toBeInTheDocument();
+
+    // Add Aman as participant so interactive per-item splitter appears
+    fireEvent.click(screen.getByRole('button', { name: 'Aman' }));
+
+    // Apply itemized split to Exact shares and verify save sends receiptData
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to exact split' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+
+    await waitFor(() => {
+      expect(mockAddExpense).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Zomato Food Delivery',
+          amount: 420,
+          splitType: 'custom',
+          receiptData: expect.objectContaining({
+            invoiceNumber: 'ZMT-1001',
+            paymentMethod: 'UPI',
+          }),
+        })
+      );
     });
   });
 

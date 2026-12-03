@@ -107,53 +107,6 @@ const ProtectedRoute = ({ children }) => {
 };
 
 function App() {
-  useEffect(() => {
-    let audioUrl = null;
-    let audio = null;
-
-    fetch('/mouse.mp3')
-      .then((res) => res.blob())
-      .then((blob) => {
-        audioUrl = URL.createObjectURL(blob);
-        audio = new Audio(audioUrl);
-        audio.volume = 0.2;
-      })
-      .catch(() => {
-        audio = new Audio('/mouse.mp3');
-        audio.volume = 0.2;
-      });
-
-    const playClick = (e) => {
-      const isMobile = window.matchMedia('(max-width: 768px)').matches ||
-        ('ontouchstart' in window) ||
-        (navigator.maxTouchPoints > 0);
-      if (isMobile) return;
-      if (!audio) return;
-      const target = e.target;
-      if (!target) return;
-
-      const isInteractive =
-        target.tagName === 'BUTTON' ||
-        target.tagName === 'A' ||
-        target.closest('button') ||
-        target.closest('a') ||
-        target.closest('.cursor-pointer') ||
-        target.closest('[role="button"]') ||
-        (target.tagName === 'INPUT' && ['submit', 'button', 'checkbox', 'radio'].includes(target.type));
-
-      if (isInteractive) {
-        audio.currentTime = 0;
-        audio.play().catch(() => {});
-      }
-    };
-
-    window.addEventListener('click', playClick);
-    return () => {
-      window.removeEventListener('click', playClick);
-      if (audioUrl) URL.revokeObjectURL(audioUrl);
-    };
-  }, []);
-
   return (
     <MotionConfig reducedMotion="user">
       <AuthProvider>
