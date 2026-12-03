@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeFinalSplits } from '../utils/splits';
+import { computeFinalSplits, computeItemizedParticipantSplits } from '../utils/splits';
 
 // Thin wrapper matching the legacy calculateSplit shape so the UI contract is tested
 function calculateSplit({ amount, splitWith, splitType, splitsData, paidBy }) {
@@ -148,6 +148,40 @@ describe('Split Calculations Logic', () => {
         splitsData: { 'You': '150', 'Alice': '200', 'Bob': '90' }
       });
       expect(isInvalid).toBe(false);
+    });
+  });
+
+  describe('Itemized Receipt Split Type', () => {
+    it('prorates taxes and fees across participants based on assigned bill items', () => {
+      const items = [
+        { id: 'i1', name: 'Pizza', qty: 1, totalPrice: 300 },
+        { id: 'i2', name: 'Salad', qty: 1, totalPrice: 100 },
+      ];
+      // Total bill is 440 (10% tax/delivery on 400) -> You got Pizza (300 -> 330), Alice got Salad (100 -> 110)
+      const { shares } = computeItemizedParticipantSplits({
+        items,
+        itemAssignees: { i1: ['You'], i2: ['Alice'] },
+        splitWith: ['You', 'Alice'],
+        totalAmount: 440,
+      });
+
+      expect(shares.You).toBe('330.00');
+      expect(shares.Alice).toBe('110.00');
+    });
+
+    it('absorbs rounding remainders cleanly so itemized shares match total bill', () => {
+      const items = [
+        { id: 'i1', name: 'Shared Platter', qty: 1, totalPrice: 100 },
+      ];
+      const { shares } = computeItemizedParticipantSplits({
+        items,
+        itemAssignees: {},
+        splitWith: ['You', 'Alice', 'Bob'],
+        totalAmount: 100,
+      });
+
+      const sum = Number(shares.You) + Number(shares.Alice) + Number(shares.Bob);
+      expect(sum).toBeCloseTo(100, 2);
     });
   });
 });

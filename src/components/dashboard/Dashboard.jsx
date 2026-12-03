@@ -26,6 +26,7 @@ import { SettlementRibbon } from '../ui/SettlementRibbon';
 import { ReceiptOCR } from '../modals/ReceiptOCR';
 import { CreateGroupModal } from '../modals/CreateGroupModal';
 import { CategoryIcon } from '../../utils/icons';
+import { computeExpenseUserShare } from '../../utils/splits';
 import { processOCRExpense } from '../../services/db';
 import { formatINR, formatDate } from '../../utils/format';
 
@@ -44,13 +45,15 @@ const LEDGER_FILTERS = [
 ];
 
 export const Dashboard = () => {
-  const { expenses = [], balances, groups = [] } = useAppContext();
+  const { expenses = [], balances, groups = [], user, theme = 'dark' } = useAppContext();
   const { friends: friendRecords = [] } = useFriends();
   const navigate = useNavigate();
+  const isDark = theme === 'dark';
 
   const [scanOpen, setScanOpen] = useState(false);
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
   const [period, setPeriod] = useState('month');
+  const [spendView, setSpendView] = useState('personal');
   const [ledgerFilter, setLedgerFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const searchRef = useRef(null);
@@ -99,23 +102,27 @@ export const Dashboard = () => {
   }, [expenses, period]);
 
   const periodTotal = useMemo(
-    () => periodExpenses.reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0),
-    [periodExpenses]
+    () => periodExpenses.reduce((sum, exp) => sum + (spendView === 'total' ? (Number(exp.amount) || 0) : computeExpenseUserShare(exp, user?.id).personalCost), 0),
+    [periodExpenses, spendView, user?.id]
   );
 
   // Category spending chart data (top 6 categories)
   const categoryBreakdown = useMemo(() => {
     const map = new Map();
     periodExpenses.forEach((exp) => {
+      const value = spendView === 'total'
+        ? (Number(exp.amount) || 0)
+        : computeExpenseUserShare(exp, user?.id).personalCost;
+      if (value <= 0 && spendView === 'personal') return;
       const rawCat = typeof exp.category === 'string'
-        ? exp.category
+        ? exp.categoryName || exp.category
         : exp.category?.name || exp.category?.slug || 'Other';
       const label = rawCat.charAt(0).toUpperCase() + rawCat.slice(1);
-      map.set(label, (map.get(label) || 0) + (Number(exp.amount) || 0));
+      map.set(label, (map.get(label) || 0) + value);
     });
     const sorted = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6);
     return sorted;
-  }, [periodExpenses]);
+  }, [periodExpenses, spendView, user?.id]);
 
   const chartData = useMemo(() => {
     const labels = categoryBreakdown.map(([label]) => label);
@@ -126,15 +133,23 @@ export const Dashboard = () => {
         {
           label: 'Spend',
           data: values,
-          backgroundColor: values.map((_, idx) => (idx === 0 ? '#C23E17' : '#DDD6C9')),
-          hoverBackgroundColor: values.map((_, idx) => (idx === 0 ? '#A63310' : '#C9C0B0')),
+          backgroundColor: values.map((_, idx) =>
+            idx === 0
+              ? (isDark ? '#E86A42' : '#C23E17')
+              : (isDark ? '#323236' : '#DDD6C9')
+          ),
+          hoverBackgroundColor: values.map((_, idx) =>
+            idx === 0
+              ? (isDark ? '#F2754E' : '#A63310')
+              : (isDark ? '#424247' : '#C9C0B0')
+          ),
           borderRadius: 6,
           borderSkipped: false,
           maxBarThickness: 40,
         },
       ],
     };
-  }, [categoryBreakdown]);
+  }, [categoryBreakdown, isDark]);
 
   const chartOptions = useMemo(
     () => ({
@@ -143,10 +158,10 @@ export const Dashboard = () => {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: '#FDFBF7',
-          titleColor: '#1F1B16',
-          bodyColor: '#5E554A',
-          borderColor: 'rgba(31, 27, 22, 0.14)',
+          backgroundColor: isDark ? '#222225' : '#FDFBF7',
+          titleColor: isDark ? '#EDEDED' : '#1F1B16',
+          bodyColor: isDark ? '#A6A6AD' : '#5E554A',
+          borderColor: isDark ? 'rgba(237, 237, 237, 0.14)' : 'rgba(31, 27, 22, 0.14)',
           borderWidth: 1,
           padding: 10,
           displayColors: false,
@@ -160,23 +175,23 @@ export const Dashboard = () => {
           grid: { display: false },
           border: { display: false },
           ticks: {
-            color: '#766D62',
+            color: isDark ? '#86868E' : '#766D62',
             font: { family: "'IBM Plex Mono', monospace", size: 11 },
           },
         },
         y: {
           beginAtZero: true,
           border: { display: false },
-          grid: { color: 'rgba(31, 27, 22, 0.07)' },
+          grid: { color: isDark ? 'rgba(237, 237, 237, 0.07)' : 'rgba(31, 27, 22, 0.07)' },
           ticks: {
-            color: '#766D62',
+            color: isDark ? '#86868E' : '#766D62',
             font: { family: "'IBM Plex Mono', monospace", size: 11 },
             callback: (val) => `₹${Number(val).toLocaleString('en-IN')}`,
           },
         },
       },
     }),
-    []
+    [isDark]
   );
 
   const filteredLedger = useMemo(() => {
@@ -184,18 +199,29 @@ export const Dashboard = () => {
     return [...expenses]
       .sort((a, b) => new Date(b.date) - new Date(a.date))
       .filter((exp) => {
-        if (ledgerFilter === 'you_paid' && exp.paidBy !== 'You') return false;
+        const youPaid = exp.paidBy === 'You' || exp.payers?.some((p) => p.userId === user?.id);
+        if (ledgerFilter === 'you_paid' && !youPaid) return false;
         if (ledgerFilter === 'shared' && (!exp.splitWith || exp.splitWith.length <= 1)) return false;
         if (q) {
           const title = String(exp.title || '').toLowerCase();
           const payer = String(exp.paidBy || '').toLowerCase();
-          const cat = String(exp.category?.name || exp.category || '').toLowerCase();
-          return title.includes(q) || payer.includes(q) || cat.includes(q);
+          const cat = String(exp.categoryName || exp.category?.name || exp.category || '').toLowerCase();
+          const people = Array.isArray(exp.splitWith) ? exp.splitWith.join(' ').toLowerCase() : '';
+          const notes = String(exp.notes || '').toLowerCase();
+          const items = (exp.receiptData?.items || []).map((i) => i.name).join(' ').toLowerCase();
+          return (
+            title.includes(q) ||
+            payer.includes(q) ||
+            cat.includes(q) ||
+            people.includes(q) ||
+            notes.includes(q) ||
+            items.includes(q)
+          );
         }
         return true;
       })
       .slice(0, 6);
-  }, [expenses, ledgerFilter, searchQuery]);
+  }, [expenses, ledgerFilter, searchQuery, user?.id]);
 
   const filteredGroups = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -227,7 +253,19 @@ export const Dashboard = () => {
           amount: String(d.amount || ''),
           date: d.date || '',
           category: d.category || 'other',
-        }).toString()}`
+        }).toString()}`,
+        {
+          state: {
+            receiptData: {
+              merchant: d.title,
+              currency: d.currency || ocr.currency || 'INR',
+              invoiceNumber: d.invoiceNumber || ocr.invoiceNumber || null,
+              paymentMethod: d.paymentMethod || ocr.paymentMethod || null,
+              items: d.items || ocr.items || [],
+              breakdown: d.breakdown || ocr.breakdown || null,
+            },
+          },
+        }
       );
     } catch {
       navigate('/add-expense');
@@ -307,14 +345,14 @@ export const Dashboard = () => {
               aria-label="Search expenses and groups"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search bills or groups…"
-              className="field pl-9 pr-14 py-2 text-sm"
+              placeholder="Search bills, items, or groups…"
+              className="field pl-9 pr-14 py-2 text-base sm:text-sm"
             />
             {searchQuery ? (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
+                className="icon-btn absolute right-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
                 aria-label="Clear search"
               >
                 <X size={14} strokeWidth={1.5} />
@@ -332,25 +370,56 @@ export const Dashboard = () => {
               <div>
                 <h2 className="section-title text-lg">Spending by category</h2>
                 <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                  {periodExpenses.length} {periodExpenses.length === 1 ? 'expense' : 'expenses'} totaling{' '}
+                  {periodExpenses.length} {periodExpenses.length === 1 ? 'expense' : 'expenses'} ·{' '}
+                  {spendView === 'personal' ? 'Your share' : 'Total bill volume'}{' '}
                   <span className="data-number text-[var(--color-text-primary)]">{formatINR(periodTotal)}</span>
                 </p>
               </div>
 
-              <div className="relative">
-                <select
-                  aria-label="Spending period"
-                  value={period}
-                  onChange={(e) => setPeriod(e.target.value)}
-                  className="field appearance-none py-1.5 pl-3 pr-8 text-sm w-auto cursor-pointer"
-                >
-                  {PERIOD_OPTIONS.map((opt) => (
-                    <option key={opt.key} value={opt.key}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={14} strokeWidth={1.5} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="segmented-track inline-flex">
+                  {[
+                    { key: 'personal', label: 'Your share' },
+                    { key: 'total', label: 'All bills' },
+                  ].map((v) => {
+                    const active = spendView === v.key;
+                    return (
+                      <button
+                        key={v.key}
+                        type="button"
+                        onClick={() => setSpendView(v.key)}
+                        className={`relative px-2.5 py-1 text-xs font-medium rounded-[var(--radius-pill)] transition-colors ${
+                          active ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="dashboard-spend-view"
+                            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                            className="segmented-pill"
+                          />
+                        )}
+                        <span className="relative z-10">{v.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="relative">
+                  <select
+                    aria-label="Spending period"
+                    value={period}
+                    onChange={(e) => setPeriod(e.target.value)}
+                    className="field appearance-none py-1.5 pl-3 pr-8 text-base sm:text-sm w-auto cursor-pointer"
+                  >
+                    {PERIOD_OPTIONS.map((opt) => (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={14} strokeWidth={1.5} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
+                </div>
               </div>
             </div>
 
@@ -404,16 +473,26 @@ export const Dashboard = () => {
                 <button
                   type="button"
                   onClick={() => navigate('/friends')}
-                  className="text-xs font-medium text-[var(--color-accent)] hover:underline"
+                  className="text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
                 >
                   View all ({friendRecords.length})
                 </button>
               </div>
 
               {recentFriends.length === 0 ? (
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  Add friends to split bills and track balances together.
-                </p>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs text-[var(--color-text-muted)]">
+                    Invite friends by email, phone, or link to split bills together.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/friends?tab=add')}
+                    className="w-10 h-10 rounded-full border border-dashed border-[var(--color-border-strong)] flex items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-accent)] transition-colors shrink-0"
+                    aria-label="Add friend"
+                  >
+                    <Plus size={16} strokeWidth={1.5} />
+                  </button>
+                </div>
               ) : (
                 <div className="flex items-center gap-2 flex-wrap">
                   {recentFriends.map((f) => (
@@ -449,14 +528,14 @@ export const Dashboard = () => {
         {/* Lower: Active Groups + Recent Split Ledger */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Active Groups */}
-          <div className="lg:col-span-5 panel p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2">
+          <div className="lg:col-span-5 panel overflow-hidden">
+            <div className="p-5 sm:p-6 pb-4 flex items-center justify-between gap-2">
               <h2 className="section-title text-lg">Groups</h2>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setCreateGroupOpen(true)}
-                  className="text-xs font-medium text-[var(--color-accent)] hover:underline"
+                  className="text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
                 >
                   New group
                 </button>
@@ -471,7 +550,7 @@ export const Dashboard = () => {
             </div>
 
             {filteredGroups.length === 0 ? (
-              <div className="py-8 text-center rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] px-4">
+              <div className="mx-5 sm:mx-6 mb-5 sm:mb-6 py-8 text-center rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] px-4">
                 <p className="text-sm font-medium text-[var(--color-text-primary)]">
                   {groups.length === 0 ? 'No groups yet' : 'No matching groups'}
                 </p>
@@ -493,7 +572,7 @@ export const Dashboard = () => {
                     key={group.id}
                     type="button"
                     onClick={() => navigate(`/group/${group.id}`)}
-                    className="w-full py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--color-neutral-bg)] px-2 -mx-2 rounded-[var(--radius-sm)] transition-colors"
+                    className="w-full px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--color-neutral-bg)] transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] flex items-center justify-center text-[var(--color-text-muted)] shrink-0">
@@ -514,11 +593,11 @@ export const Dashboard = () => {
           </div>
 
           {/* Recent Split Ledger */}
-          <div className="lg:col-span-7 panel p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="lg:col-span-7 panel overflow-hidden">
+            <div className="p-5 sm:p-6 pb-4 flex flex-wrap items-center justify-between gap-3">
               <h2 className="section-title text-lg">Recent expenses</h2>
 
-              <div className="flex items-center gap-1 p-1 rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] border border-[var(--color-border)]">
+              <div className="segmented-track flex items-center">
                 {LEDGER_FILTERS.map((tab) => {
                   const active = ledgerFilter === tab.key;
                   return (
@@ -526,7 +605,7 @@ export const Dashboard = () => {
                       key={tab.key}
                       type="button"
                       onClick={() => setLedgerFilter(tab.key)}
-                      className={`relative px-2.5 py-1 text-xs font-medium rounded-[calc(var(--radius-sm)-2px)] transition-colors ${
+                      className={`relative px-2.5 py-1 text-xs font-medium rounded-[var(--radius-pill)] transition-colors ${
                         active ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                       }`}
                     >
@@ -534,7 +613,7 @@ export const Dashboard = () => {
                         <motion.span
                           layoutId="dashboard-ledger-filter"
                           transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                          className="absolute inset-0 bg-[var(--color-surface-elevated)] rounded-[calc(var(--radius-sm)-2px)] shadow-[var(--shadow-sm)] border border-[var(--color-border)]"
+                          className="segmented-pill"
                         />
                       )}
                       <span className="relative z-10">{tab.label}</span>
@@ -545,7 +624,7 @@ export const Dashboard = () => {
             </div>
 
             {filteredLedger.length === 0 ? (
-              <div className="py-10 text-center rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] px-4">
+              <div className="mx-5 sm:mx-6 mb-5 sm:mb-6 py-10 text-center rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] px-4">
                 <p className="text-sm font-medium text-[var(--color-text-primary)]">
                   {expenses.length === 0 ? 'No expenses recorded yet' : 'No expenses match your filter'}
                 </p>
@@ -571,7 +650,7 @@ export const Dashboard = () => {
                       key={exp.id}
                       type="button"
                       onClick={() => navigate(`/edit-expense/${exp.id}`)}
-                      className="w-full py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--color-neutral-bg)] px-2 -mx-2 rounded-[var(--radius-sm)] transition-colors"
+                      className="w-full px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--color-neutral-bg)] transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-9 h-9 rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] flex items-center justify-center text-[var(--color-text-muted)] shrink-0">
@@ -599,11 +678,11 @@ export const Dashboard = () => {
             )}
 
             {expenses.length > 0 && (
-              <div className="pt-2 border-t border-[var(--color-border)] flex justify-end">
+              <div className="px-5 sm:px-6 py-3 border-t border-[var(--color-border)] flex justify-end">
                 <button
                   type="button"
                   onClick={() => navigate('/history')}
-                  className="text-xs font-medium text-[var(--color-accent)] hover:underline inline-flex items-center gap-1"
+                  className="text-xs font-medium text-[var(--color-accent-ink)] hover:underline inline-flex items-center gap-1"
                 >
                   <span>View full history</span>
                   <ArrowRight size={13} strokeWidth={1.5} />

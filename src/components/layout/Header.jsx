@@ -1,19 +1,29 @@
 import { useState, useEffect, useRef } from 'react';
-import { Bell, HelpCircle, Menu, Plus, ArrowRight, UserPlus } from 'lucide-react';
+import { Bell, HelpCircle, Menu, Plus, ArrowRight, UserPlus, CheckCheck, Sparkles } from 'lucide-react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from '../../context/AuthContext';
 import { useAppContext } from '../../context/AppContext';
 import { useFriends } from '../../context/FriendContext';
 import { SpendiLogo } from '../ui/SpendiLogo';
+import { ThemeToggle } from '../ui/ThemeToggle';
 import { formatINR } from '../../utils/format';
 
 export const Header = ({ onToggleMenu }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { profile, user } = useAuth();
-  const { groups, balances } = useAppContext();
-  const { incomingRequests = [] } = useFriends();
+  const { profile, user } = useAuth() || {};
+  const {
+    groups = [],
+    friends = [],
+    balances = { youOwe: [], owesYou: [] },
+    notifications = [],
+    unreadNotificationsCount = 0,
+    markNotificationRead,
+    markAllNotificationsRead,
+    triggerTourReplay,
+  } = useAppContext() || {};
+  const { incomingRequests = [] } = useFriends() || {};
 
   const avatarUrl = profile?.avatar_url || user?.user_metadata?.avatar_url;
   const initials = (profile?.display_name || user?.user_metadata?.full_name || user?.email || 'U').charAt(0).toUpperCase();
@@ -61,7 +71,14 @@ export const Header = ({ onToggleMenu }) => {
       const g = groups?.find((x) => x.id === p.split('/')[2]);
       return g ? g.name : 'Group';
     }
-    if (p.startsWith('/friend/')) return 'Friend';
+    if (p.startsWith('/friend/')) {
+      const friendId = p.split('/')[2];
+      const f = friends?.find((x) => x.id === friendId || x.name === decodeURIComponent(friendId || ''));
+      if (f?.name) return f.name;
+      const allBalances = [...(balances?.youOwe || []), ...(balances?.owesYou || [])];
+      const match = allBalances.find((x) => x.id === friendId || x.name === decodeURIComponent(friendId || ''));
+      return match?.name || 'Friend';
+    }
     if (p === '/history') return 'History';
     if (p === '/profile') return 'Profile';
     return 'Spendi';
@@ -88,7 +105,9 @@ export const Header = ({ onToggleMenu }) => {
   const youOweCount = balances?.youOwe?.length || 0;
   const owesYouCount = balances?.owesYou?.length || 0;
   const totalYouOwe = (balances?.youOwe || []).reduce((sum, item) => sum + item.amount, 0);
-  const notificationCount = incomingRequests.length + youOweCount;
+  const unreadNotifs = (notifications || []).filter((n) => !n.is_read);
+  const notificationCount = incomingRequests.length + unreadNotificationsCount + youOweCount;
+  const recentNotifications = (notifications || []).slice(0, 6);
 
   return (
     <header
@@ -101,7 +120,7 @@ export const Header = ({ onToggleMenu }) => {
           <button
             type="button"
             onClick={onToggleMenu}
-            className="md:hidden button-secondary p-2"
+            className="md:hidden icon-btn border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
             aria-label="Open menu"
           >
             <Menu size={18} strokeWidth={1.5} />
@@ -142,7 +161,9 @@ export const Header = ({ onToggleMenu }) => {
         </nav>
       </div>
 
-      <div ref={actionsRef} className="flex items-center gap-2 relative shrink-0">
+      <div ref={actionsRef} className="flex items-center gap-1.5 sm:gap-2 relative shrink-0">
+        <ThemeToggle />
+
         {/* Notifications dropdown */}
         <div className="relative">
           <button
@@ -153,11 +174,11 @@ export const Header = ({ onToggleMenu }) => {
               setNotifOpen((prev) => !prev);
               setHelpOpen(false);
             }}
-            className="relative w-9 h-9 rounded-[var(--radius-sm)] inline-flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-neutral-bg)] transition-colors"
+            className="relative icon-btn text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-neutral-bg)]"
           >
             <Bell size={18} strokeWidth={1.5} />
-            {notificationCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--color-accent)]" />
+            {(incomingRequests.length + unreadNotifs.length > 0 || youOweCount > 0) && (
+              <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--color-accent)]" />
             )}
           </button>
 
@@ -168,19 +189,31 @@ export const Header = ({ onToggleMenu }) => {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 4, scale: 0.98 }}
                 transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute right-0 mt-2 w-72 sm:w-80 panel-strong p-4 z-50 space-y-3"
+                className="absolute right-0 mt-2 w-[min(calc(100vw-2rem),21rem)] panel-strong p-4 z-50 space-y-3"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-[var(--color-text-primary)]">Activity alerts</span>
-                  <span className="data-number text-xs text-[var(--color-text-muted)]">{notificationCount}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold text-[var(--color-text-primary)]">Activity alerts</span>
+                    <span className="data-number text-xs text-[var(--color-text-muted)]">{notificationCount}</span>
+                  </div>
+                  {unreadNotifs.length > 0 && markAllNotificationsRead && (
+                    <button
+                      type="button"
+                      onClick={() => markAllNotificationsRead()}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
+                    >
+                      <CheckCheck size={13} strokeWidth={1.75} />
+                      <span>Mark read</span>
+                    </button>
+                  )}
                 </div>
 
-                {notificationCount === 0 ? (
+                {notificationCount === 0 && recentNotifications.length === 0 ? (
                   <p className="text-xs text-[var(--color-text-secondary)] py-2">
-                    No pending friend requests or balances to settle.
+                    No pending friend requests, alerts, or balances to settle.
                   </p>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="space-y-2 max-h-80 overflow-y-auto pr-0.5">
                     {incomingRequests.length > 0 && (
                       <button
                         type="button"
@@ -191,7 +224,7 @@ export const Header = ({ onToggleMenu }) => {
                         className="w-full flex items-center justify-between gap-3 p-2.5 rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] hover:bg-[var(--color-surface-sunken-hover)] text-left transition-colors"
                       >
                         <span className="flex items-center gap-2 text-xs font-medium text-[var(--color-text-primary)]">
-                          <UserPlus size={15} strokeWidth={1.5} className="text-[var(--color-accent)]" />
+                          <UserPlus size={15} strokeWidth={1.5} className="text-[var(--color-accent-ink)]" />
                           <span>{incomingRequests.length} friend request{incomingRequests.length > 1 ? 's' : ''}</span>
                         </span>
                         <ArrowRight size={14} strokeWidth={1.5} className="text-[var(--color-text-muted)]" />
@@ -224,6 +257,40 @@ export const Header = ({ onToggleMenu }) => {
                         {owesYouCount} {owesYouCount === 1 ? 'person owes' : 'people owe'} you
                       </div>
                     )}
+
+                    {recentNotifications.length > 0 && (
+                      <div className="pt-1 border-t border-[var(--color-border)] space-y-1.5">
+                        {recentNotifications.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={async () => {
+                              if (!item.is_read) await markNotificationRead?.(item.id);
+                              setNotifOpen(false);
+                              if (item.link) navigate(item.link);
+                            }}
+                            className={`w-full text-left p-2.5 rounded-[var(--radius-sm)] transition-colors ${
+                              item.is_read
+                                ? 'bg-transparent hover:bg-[var(--color-surface-sunken)] text-[var(--color-text-secondary)]'
+                                : 'bg-[var(--color-surface-sunken)] hover:bg-[var(--color-surface-sunken-hover)] text-[var(--color-text-primary)]'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-xs font-medium leading-snug flex items-center gap-1.5">
+                                <Sparkles size={12} strokeWidth={1.75} className="text-[var(--color-accent-ink)] shrink-0" />
+                                <span>{item.title}</span>
+                              </span>
+                              {!item.is_read && <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent)] mt-1 shrink-0" />}
+                            </div>
+                            {item.message && (
+                              <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5 line-clamp-2">
+                                {item.message}
+                              </p>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </motion.div>
@@ -241,7 +308,7 @@ export const Header = ({ onToggleMenu }) => {
               setHelpOpen((prev) => !prev);
               setNotifOpen(false);
             }}
-            className="w-9 h-9 rounded-[var(--radius-sm)] inline-flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-neutral-bg)] transition-colors"
+            className="icon-btn text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-neutral-bg)]"
           >
             <HelpCircle size={18} strokeWidth={1.5} />
           </button>
@@ -270,8 +337,14 @@ export const Header = ({ onToggleMenu }) => {
                   type="button"
                   onClick={() => {
                     setHelpOpen(false);
-                    window.localStorage.removeItem('spendi_tour_completed');
-                    window.location.href = '/dashboard';
+                    if (triggerTourReplay) {
+                      triggerTourReplay();
+                    } else {
+                      window.localStorage.removeItem('spendi_tour_completed');
+                    }
+                    if (location.pathname !== '/dashboard') {
+                      navigate('/dashboard');
+                    }
                   }}
                   className="button-secondary w-full text-xs py-2"
                 >

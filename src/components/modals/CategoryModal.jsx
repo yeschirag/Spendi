@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { X, Tag, Coffee, Car, ShoppingBag, Film, Zap, Home, Heart, GraduationCap, Plane, CreditCard, MoreHorizontal } from 'lucide-react';
+import { useModalFocus } from '../../hooks/useModalFocus';
 
 const availableIcons = {
   Tag, Coffee, Car, ShoppingBag, Film, Zap, Home, Heart, GraduationCap, Plane, CreditCard, MoreHorizontal,
@@ -15,14 +16,9 @@ export const CategoryModal = ({ onClose, onSubmit }) => {
   const [selectedIcon, setSelectedIcon] = useState('Tag');
   const [selectedColor, setSelectedColor] = useState('#C23E17');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const dialogRef = useRef(null);
 
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  useModalFocus(true, dialogRef, onClose);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -40,8 +36,9 @@ export const CategoryModal = ({ onClose, onSubmit }) => {
 
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 overscroll-contain">
-      <div className="absolute inset-0 bg-[#1F1B16]/45" onClick={onClose} aria-hidden="true" />
+      <div className="absolute inset-0 bg-[var(--color-scrim)]" onClick={onClose} aria-hidden="true" />
       <motion.div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="new-category-title"
@@ -54,11 +51,11 @@ export const CategoryModal = ({ onClose, onSubmit }) => {
           <h3 id="new-category-title" className="section-title text-lg">New category</h3>
           <button
             type="button"
-            className="p-1.5 rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)] transition-colors"
+            className="icon-btn text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)]"
             onClick={onClose}
             aria-label="Close"
           >
-            <X size={18} strokeWidth={1.5} />
+            <X size={18} strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
 
@@ -114,8 +111,8 @@ export const CategoryModal = ({ onClose, onSubmit }) => {
                   onClick={() => setSelectedColor(color)}
                   aria-label={`Color ${color}`}
                   aria-pressed={selectedColor === color}
-                  className={`w-7 h-7 rounded-full transition-transform ${
-                    selectedColor === color ? 'ring-2 ring-offset-2 ring-[var(--color-accent)] scale-105' : ''
+                  className={`w-9 h-9 rounded-full transition-transform ${
+                    selectedColor === color ? 'ring-2 ring-offset-2 ring-[var(--color-accent-ink)] scale-105' : ''
                   }`}
                   style={{ backgroundColor: color }}
                 />

@@ -1,7 +1,7 @@
 import {
   UtensilsCrossed, Car, ShoppingBag, Film, Zap, Home,
   Heart, GraduationCap, Plane, CreditCard, MoreHorizontal,
-  Coffee, Smartphone, Tv, ShoppingCart, Fuel
+  Coffee, Smartphone, Tv, ShoppingCart, Fuel, Tag, Music, Dumbbell, Gift
 } from 'lucide-react';
 
 export const getMerchantMeta = (title = '', category = '') => {
@@ -56,9 +56,45 @@ export const getMerchantMeta = (title = '', category = '') => {
   }
 };
 
-export const CategoryIcon = ({ slug, size = 16, strokeWidth = 1.5, className = '' }) => {
+const ICON_BY_KEY = {
+  utensilscrossed: UtensilsCrossed,
+  coffee: Coffee,
+  car: Car,
+  shoppingbag: ShoppingBag,
+  shoppingcart: ShoppingCart,
+  film: Film,
+  zap: Zap,
+  home: Home,
+  heart: Heart,
+  graduationcap: GraduationCap,
+  plane: Plane,
+  creditcard: CreditCard,
+  smartphone: Smartphone,
+  tv: Tv,
+  fuel: Fuel,
+  tag: Tag,
+  music: Music,
+  dumbbell: Dumbbell,
+  gift: Gift,
+  morehorizontal: MoreHorizontal,
+};
+
+export const CategoryIcon = ({ slug, icon, color, size = 16, strokeWidth = 1.5, className = '' }) => {
   const normalizedSlug = slug?.toLowerCase() || 'other';
-  const common = { size, strokeWidth, className, 'aria-hidden': true };
+  const normalizedIcon = icon ? String(icon).toLowerCase().replace(/[^a-z]/g, '') : '';
+  const common = {
+    size,
+    strokeWidth,
+    className,
+    'aria-hidden': true,
+    style: color ? { color } : undefined,
+  };
+
+  if (normalizedIcon && ICON_BY_KEY[normalizedIcon]) {
+    const CustomIcon = ICON_BY_KEY[normalizedIcon];
+    return <CustomIcon {...common} />;
+  }
+
   switch (normalizedSlug) {
     case 'food':
     case 'food & drinks':

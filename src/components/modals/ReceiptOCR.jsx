@@ -1,8 +1,10 @@
-import { useRef, useState, useEffect, useCallback } from 'react';
+import { useRef, useState, useCallback } from 'react';
 import { Upload, Camera, Loader2, CheckCircle2, AlertCircle, X, ChevronDown } from 'lucide-react';
 import { processReceiptImage, validateOCRResult, formatOCRForUI } from '../../services/ocr';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAppContext } from '../../context/AppContext';
+import { DigitalReceiptCard } from '../expenses/DigitalReceiptCard';
+import { useModalFocus } from '../../hooks/useModalFocus';
 
 const FALLBACK_CATEGORIES = [
   { slug: 'food', name: 'Food & Drinks' },
@@ -16,6 +18,7 @@ const FALLBACK_CATEGORIES = [
 
 export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
   const { categories } = useAppContext();
+  const dialogRef = useRef(null);
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
   const [loading, setLoading] = useState(false);
@@ -35,17 +38,11 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
     onCancel?.();
   }, [onCancel]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') handleClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, handleClose]);
+  useModalFocus(isOpen, dialogRef, handleClose);
 
   const handleFileSelect = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     await processImage(file);
   };
@@ -82,7 +79,18 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
 
   const handleConfirm = () => {
     if (result) {
-      onExtract(result);
+      onExtract({
+        ...result,
+        merchant: result.title,
+        receiptData: {
+          merchant: result.title,
+          currency: result.currency || 'INR',
+          invoiceNumber: result.invoiceNumber || null,
+          paymentMethod: result.paymentMethod || null,
+          items: Array.isArray(result.items) ? result.items : [],
+          breakdown: result.breakdown || null,
+        },
+      });
       handleClose();
     }
   };
@@ -90,18 +98,19 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overscroll-contain">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 overscroll-contain">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="fixed inset-0 bg-[#1F1B16]/45"
+            className="fixed inset-0 bg-[var(--color-scrim)]"
             onClick={handleClose}
             aria-hidden="true"
           />
 
           <motion.div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="ocr-dialog-title"
@@ -109,7 +118,7 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.97, opacity: 0, y: 4 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 panel-strong w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden"
+            className={`relative z-10 panel-strong w-full ${result ? 'max-w-xl' : 'max-w-md'} max-h-[90vh] flex flex-col overflow-hidden transition-[max-width] duration-200`}
           >
             <div className="px-6 py-4 border-b border-[var(--color-border)] flex items-center justify-between shrink-0">
               <div>
@@ -121,7 +130,7 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
               <button
                 type="button"
                 onClick={handleClose}
-                className="p-1.5 rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)] transition-colors"
+                className="icon-btn text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)]"
                 aria-label="Close"
               >
                 <X size={18} strokeWidth={1.5} />
@@ -191,7 +200,7 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
                           type="text"
                           value={result.title}
                           onChange={(e) => setResult({ ...result, title: e.target.value })}
-                          className="field text-sm"
+                          className="field text-base sm:text-sm"
                         />
                       </div>
 
@@ -205,20 +214,20 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
                             type="date"
                             value={result.date}
                             onChange={(e) => setResult({ ...result, date: e.target.value })}
-                            className="field text-sm"
+                            className="field text-base sm:text-sm"
                           />
                         </div>
 
                         <div className="space-y-1.5">
                           <label htmlFor="ocr-category" className="block text-xs font-medium text-[var(--color-text-secondary)]">
-                            Category {result.confidence.category < 60 && <span className="text-[var(--color-warning)]">(verify)</span>}
+                            Category {(result.confidence?.category ?? 100) < 60 && <span className="text-[var(--color-warning)]">(verify)</span>}
                           </label>
                           <div className="relative">
                             <select
                               id="ocr-category"
                               value={result.category}
                               onChange={(e) => setResult({ ...result, category: e.target.value })}
-                              className="field appearance-none pr-8 text-sm cursor-pointer"
+                              className="field appearance-none pr-8 text-base sm:text-sm cursor-pointer"
                             >
                               {categoryOptions.map((c) => (
                                 <option key={c.id || c.slug} value={c.slug}>
@@ -226,10 +235,31 @@ export const ReceiptOCR = ({ onExtract, onCancel, isOpen }) => {
                                 </option>
                               ))}
                             </select>
-                            <ChevronDown size={14} strokeWidth={1.5} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
+                            <ChevronDown size={14} strokeWidth={1.5} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
                           </div>
                         </div>
                       </div>
+
+                      <DigitalReceiptCard
+                        receipt={{
+                          merchant: result.title,
+                          currency: result.currency || 'INR',
+                          invoiceNumber: result.invoiceNumber || null,
+                          paymentMethod: result.paymentMethod || null,
+                          items: result.items || [],
+                          breakdown: result.breakdown || null,
+                        }}
+                        totalAmount={parseFloat(result.amount) || 0}
+                        editable
+                        compact
+                        onChangeReceipt={(updated) =>
+                          setResult((prev) => ({
+                            ...prev,
+                            items: updated.items,
+                            breakdown: updated.breakdown,
+                          }))
+                        }
+                      />
                     </div>
                   )}
 

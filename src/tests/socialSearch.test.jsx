@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { classifyContactInput } from '../services/db';
 
 // Simulating search query execution logic
 function executeSearch({ query, currentUser, allUsers }) {
@@ -69,5 +70,13 @@ describe('Social Search Logic', () => {
 
     expect(results).toHaveLength(1);
     expect(results[0].id).toBe('1');
+  });
+
+  it('classifies email, phone, and @username contacts while rejecting plain name lookups', () => {
+    expect(classifyContactInput('aman@example.com')).toMatchObject({ type: 'email', value: 'aman@example.com' });
+    expect(classifyContactInput('+91 98765 43210')).toMatchObject({ type: 'phone', digits: '919876543210' });
+    expect(classifyContactInput('@aman_99')).toMatchObject({ type: 'username', value: 'aman_99' });
+    expect(classifyContactInput('Aman').type).toBe('invalid_name_only');
+    expect(classifyContactInput('').type).toBe('empty');
   });
 });

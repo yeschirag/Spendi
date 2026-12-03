@@ -1,14 +1,41 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { Plus, Users, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { CreateGroupModal } from '../components/modals/CreateGroupModal';
 import { EmptyState } from '../components/shared/EmptyState';
+import { computeExpenseUserShare } from '../utils/splits';
+import { formatINR } from '../utils/format';
 
 export const GroupsPage = () => {
-  const { groups = [] } = useAppContext();
+  const { groups = [], expenses = [], settlements = [], user } = useAppContext() || {};
   const navigate = useNavigate();
   const [showCreateModal, setShowCreateModal] = useState(false);
+
+  const userId = user?.id;
+
+  const groupBalances = useMemo(() => {
+    const map = {};
+    if (!userId) return map;
+
+    (expenses || []).forEach((exp) => {
+      if (!exp.group_id) return;
+      const { net } = computeExpenseUserShare(exp, userId);
+      map[exp.group_id] = (map[exp.group_id] || 0) + net;
+    });
+
+    (settlements || []).forEach((s) => {
+      if (!s.group_id) return;
+      const amt = Number(s.amount || 0);
+      if (s.payer_id === userId) {
+        map[s.group_id] = (map[s.group_id] || 0) + amt;
+      } else if (s.payee_id === userId) {
+        map[s.group_id] = (map[s.group_id] || 0) - amt;
+      }
+    });
+
+    return map;
+  }, [expenses, settlements, userId]);
 
   return (
     <div className="min-h-full bg-[var(--color-bg)] text-[var(--color-text-primary)]">
@@ -43,6 +70,8 @@ export const GroupsPage = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {groups.map((group) => {
               const memberCount = group.group_members?.length || 1;
+              const net = Math.round((groupBalances[group.id] || 0) * 100) / 100;
+              const settled = Math.abs(net) < 0.01;
               return (
                 <button
                   key={group.id}
@@ -51,8 +80,17 @@ export const GroupsPage = () => {
                   className="card-interactive p-5 text-left flex flex-col justify-between gap-5"
                 >
                   <div className="space-y-3">
-                    <div className="w-10 h-10 rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] flex items-center justify-center text-[var(--color-text-muted)]">
-                      <Users size={18} strokeWidth={1.5} />
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="w-10 h-10 rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] flex items-center justify-center text-[var(--color-text-muted)]">
+                        <Users size={18} strokeWidth={1.5} />
+                      </div>
+                      <span
+                        className={`text-xs font-medium px-2 py-0.5 data-number ${
+                          settled ? 'tag-neutral' : net > 0 ? 'tag-positive' : 'tag-negative'
+                        }`}
+                      >
+                        {settled ? 'Settled' : net > 0 ? `+${formatINR(net)}` : `-${formatINR(Math.abs(net))}`}
+                      </span>
                     </div>
                     <div>
                       <h2 className="section-title text-lg truncate">{group.name}</h2>

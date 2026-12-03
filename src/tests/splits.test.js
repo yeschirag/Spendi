@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   computeEqualSplits,
   computeFinalSplits,
-  getSplitTotal
+  getSplitTotal,
+  computeExpenseUserShare
 } from '../utils/splits';
 
 describe('computeEqualSplits', () => {
@@ -214,5 +215,54 @@ describe('getSplitTotal', () => {
   it('handles zero values', () => {
     const total = getSplitTotal(['A', 'B'], { A: '0', B: '100' });
     expect(total).toBe(100);
+  });
+});
+
+describe('computeFinalSplits weighted shares & percentage penny absorption', () => {
+  it('allocates shares proportionally and absorbs odd cents on the last positive contributor', () => {
+    const result = computeFinalSplits({
+      amount: 100,
+      splitWith: ['Alice', 'Bob', 'Carol'],
+      splitType: 'shares',
+      splitsData: { Alice: '1', Bob: '2', Carol: '0' },
+    });
+    expect(result).toEqual({ Alice: '33.33', Bob: '66.67', Carol: '0.00' });
+  });
+
+  it('absorbs percentage rounding cents cleanly', () => {
+    const result = computeFinalSplits({
+      amount: 100,
+      splitWith: ['Alice', 'Bob', 'Carol'],
+      splitType: 'percentage',
+      splitsData: { Alice: '33.33', Bob: '33.33', Carol: '33.34' },
+    });
+    const total = Object.values(result).reduce((sum, v) => sum + Number(v), 0);
+    expect(total).toBeCloseTo(100, 2);
+  });
+});
+
+describe('computeExpenseUserShare', () => {
+  it('computes net, paid, and owed for multi-payer expenses', () => {
+    const exp = {
+      amount: 300,
+      expense_participants: [
+        { user_id: 'u1', amount_paid: 200, amount_owed: 100 },
+        { user_id: 'u2', amount_paid: 100, amount_owed: 200 },
+      ],
+    };
+    expect(computeExpenseUserShare(exp, 'u1')).toEqual({
+      youPaid: 200,
+      youOwed: 100,
+      net: 100,
+      isInvolved: true,
+      personalCost: 100,
+    });
+    expect(computeExpenseUserShare(exp, 'u3')).toEqual({
+      youPaid: 0,
+      youOwed: 0,
+      net: 0,
+      isInvolved: false,
+      personalCost: 0,
+    });
   });
 });

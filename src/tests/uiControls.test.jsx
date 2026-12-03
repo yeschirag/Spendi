@@ -15,6 +15,8 @@ const mockRemoveExpense = vi.fn().mockResolvedValue({});
 const mockRefreshData = vi.fn().mockResolvedValue({});
 const mockUpdateProfile = vi.fn().mockResolvedValue({ display_name: 'Chirag' });
 const mockRecordSettlement = vi.fn().mockResolvedValue({});
+const mockDeleteSettlement = vi.fn().mockResolvedValue(true);
+const mockToggleTheme = vi.fn();
 
 const mockUser = {
   id: 'user-1',
@@ -77,6 +79,21 @@ vi.mock('../context/AppContext', () => ({
     user: mockUser,
     friends: ['Aman'],
     expenses: mockExpenses,
+    settlements: [
+      {
+        id: 'set-1',
+        payer_id: 'user-2',
+        payee_id: 'user-1',
+        payerName: 'Aman',
+        payeeName: 'You',
+        amount: 300,
+        note: 'UPI payment',
+        settled_at: new Date().toISOString().split('T')[0],
+        canDelete: true,
+      },
+    ],
+    notifications: [],
+    unreadNotificationsCount: 0,
     balances: {
       youOwe: [],
       owesYou: [{ userId: 'user-2', name: 'Aman', amount: 300 }],
@@ -86,7 +103,8 @@ vi.mock('../context/AppContext', () => ({
       { id: 'cat-2', slug: 'transport', name: 'Transport' },
     ],
     groups: mockGroups,
-    theme: 'light',
+    theme: 'dark',
+    toggleTheme: mockToggleTheme,
     addExpense: mockAddExpense,
     editExpense: mockEditExpense,
     removeExpense: mockRemoveExpense,
@@ -127,8 +145,17 @@ vi.mock('../components/ui/toast-context', () => ({
 
 vi.mock('../services/settlement', () => ({
   recordSettlement: (...args) => mockRecordSettlement(...args),
+  deleteSettlement: (...args) => mockDeleteSettlement(...args),
   getSettlementPlan: vi.fn().mockResolvedValue([]),
 }));
+
+vi.mock('../services/db', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    lookupContactForFriend: vi.fn().mockResolvedValue([]),
+  };
+});
 
 import { Dashboard } from '../components/dashboard/Dashboard';
 import { Header } from '../components/layout/Header';
@@ -136,7 +163,10 @@ import { Sidebar } from '../components/layout/Sidebar';
 import { AddExpensePage } from '../pages/AddExpensePage';
 import { EditExpensePage } from '../pages/EditExpensePage';
 import { FriendDetailsPage } from '../pages/FriendDetailsPage';
+import { FriendsPage } from '../pages/FriendsPage';
+import { HistoryPage } from '../pages/HistoryPage';
 import { ProfilePage } from '../pages/ProfilePage';
+import { FriendPicker, ParticipantSearchPicker } from '../components/ui/FriendPicker';
 
 const wrap = (ui, initialEntries = ['/']) =>
   render(
@@ -190,12 +220,16 @@ describe('Revamped UI controls & interactive fixes', () => {
     expect(screen.getByRole('button', { name: 'Replay walkthrough' })).toBeInTheDocument();
   });
 
-  it('Sidebar and ProfilePage exclude dark mode controls and ProfilePage saves display name', async () => {
+  it('Sidebar and ProfilePage provide theme toggle controls and ProfilePage saves display name', async () => {
     wrap(<Sidebar isOpen onClose={vi.fn()} />);
-    expect(screen.queryByText(/dark mode|monsoon night|light paper/i)).not.toBeInTheDocument();
+    const sidebarThemeBtn = screen.getByRole('button', { name: 'Light mode' });
+    fireEvent.click(sidebarThemeBtn);
+    expect(mockToggleTheme).toHaveBeenCalledTimes(1);
 
     wrap(<ProfilePage />);
-    expect(screen.queryByText(/dark mode|monsoon night|paper light/i)).not.toBeInTheDocument();
+    const profileThemeBtn = screen.getByRole('button', { name: 'Dark mode' });
+    fireEvent.click(profileThemeBtn);
+    expect(mockToggleTheme).toHaveBeenCalledTimes(2);
 
     const input = screen.getByLabelText('Display name');
     fireEvent.change(input, { target: { value: 'Chirag Verma' } });
@@ -203,6 +237,70 @@ describe('Revamped UI controls & interactive fixes', () => {
 
     await waitFor(() => {
       expect(mockUpdateProfile).toHaveBeenCalledWith({ display_name: 'Chirag Verma' });
+    });
+  });
+
+  it('AddExpensePage digitalizes receipt items, splits per item with taxes prorated, and saves receiptData', async () => {
+    const sampleReceipt = {
+      merchant: 'Zomato Food Delivery',
+      currency: 'INR',
+      invoiceNumber: 'ZMT-1001',
+      paymentMethod: 'UPI',
+      items: [
+        { id: 'item-1', name: 'Paneer Tikka', qty: 1, unitPrice: 300, totalPrice: 300 },
+        { id: 'item-2', name: 'Cold Coffee', qty: 1, unitPrice: 100, totalPrice: 100 },
+      ],
+      breakdown: {
+        subtotal: 400,
+        taxes: [{ label: 'GST', amount: 20 }],
+        fees: [],
+        discount: 0,
+        roundOff: 0,
+        taxesTotal: 20,
+        feesTotal: 0,
+      },
+    };
+
+    render(
+      <MotionConfig reducedMotion="user">
+        <MemoryRouter
+          initialEntries={[
+            {
+              pathname: '/add-expense',
+              search: '?title=Zomato%20Food%20Delivery&amount=420&date=2026-05-18&category=food',
+              state: { receiptData: sampleReceipt },
+            },
+          ]}
+        >
+          <AddExpensePage />
+        </MemoryRouter>
+      </MotionConfig>
+    );
+
+    expect(screen.getByTestId('digital-receipt-card')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Paneer Tikka')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Cold Coffee')).toBeInTheDocument();
+    expect(screen.getByText('#ZMT-1001')).toBeInTheDocument();
+
+    // Add Aman as participant so interactive per-item splitter appears
+    fireEvent.click(screen.getByRole('button', { name: 'Aman' }));
+
+    // Apply itemized split to Exact shares and verify save sends receiptData
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to exact split' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+
+    await waitFor(() => {
+      expect(mockAddExpense).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Zomato Food Delivery',
+          amount: 420,
+          splitType: 'custom',
+          receiptData: expect.objectContaining({
+            invoiceNumber: 'ZMT-1001',
+            paymentMethod: 'UPI',
+          }),
+        })
+      );
     });
   });
 
@@ -255,7 +353,7 @@ describe('Revamped UI controls & interactive fixes', () => {
     expect(screen.getByLabelText('Description').value).toBe('Team Lunch');
   });
 
-  it('FriendDetailsPage supports 1-on-1 settlement confirmation', async () => {
+  it('FriendDetailsPage supports custom/full 1-on-1 settlement modal with note', async () => {
     wrap(
       <Routes>
         <Route path="/friend/:id" element={<FriendDetailsPage />} />
@@ -263,17 +361,107 @@ describe('Revamped UI controls & interactive fixes', () => {
       ['/friend/user-2']
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Mark as received' }));
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('Record settlement?');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark received' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Receive from Aman');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    fireEvent.change(screen.getByLabelText(/^Amount/i), { target: { value: '120' } });
+    fireEvent.change(screen.getByLabelText(/Note/i), { target: { value: 'GPay' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm settlement' }));
+
     await waitFor(() => {
       expect(mockRecordSettlement).toHaveBeenCalledWith({
         groupId: null,
         payerId: 'user-2',
         payeeId: 'user-1',
-        amount: 300,
+        amount: 120,
+        note: 'GPay',
       });
     });
+  });
+
+  it('AddExpensePage supports weighted Shares mode, multiple payers, and notes', async () => {
+    wrap(<AddExpensePage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aman' }));
+    fireEvent.change(screen.getByLabelText('Total amount'), { target: { value: '300' } });
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Dinner weighted' } });
+    fireEvent.change(screen.getByLabelText(/Notes/i), { target: { value: 'Ordered extra' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Multiple payers' }));
+    fireEvent.change(screen.getByLabelText('You amount paid'), { target: { value: '200' } });
+    fireEvent.change(screen.getByLabelText('Aman amount paid'), { target: { value: '100' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Shares' }));
+    fireEvent.change(screen.getByLabelText('Aman split share'), { target: { value: '2' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+
+    await waitFor(() => {
+      expect(mockAddExpense).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Dinner weighted',
+          amount: 300,
+          splitType: 'custom',
+          splitsData: { You: '100.00', Aman: '200.00' },
+          paidByMap: { You: 200, Aman: 100 },
+          description: 'Ordered extra',
+        })
+      );
+    });
+  });
+
+  it('FriendsPage blocks open plain-name directory lookup cleanly', async () => {
+    wrap(<FriendsPage />, ['/friends?tab=add']);
+
+    fireEvent.change(screen.getByLabelText('Exact email, phone number, or @username'), {
+      target: { value: 'Aman' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Find person' }));
+
+    expect(await screen.findByText(/Enter an exact email address/i)).toBeInTheDocument();
+  });
+
+  it('HistoryPage filters Expenses and Settlements tabs and can undo a recorded settlement', async () => {
+    wrap(<HistoryPage />, ['/history?tab=settlements']);
+
+    expect(screen.getByText('Aman paid you')).toBeInTheDocument();
+    expect(screen.queryByText('Team Lunch')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => {
+      expect(mockDeleteSettlement).toHaveBeenCalledWith('set-1');
+    });
+  });
+
+  it('FriendPicker and ParticipantSearchPicker scale cleanly for 100+ friends with live search', () => {
+    const manyFriends = Array.from({ length: 100 }, (_, i) => ({
+      id: `f-${i + 1}`,
+      display_name: `Friend ${String(i + 1).padStart(3, '0')}`,
+      username: `friend_${i + 1}`,
+    }));
+    const manyNames = manyFriends.map((f) => f.display_name);
+    const onToggle = vi.fn();
+    const onAdd = vi.fn();
+
+    wrap(
+      <div>
+        <FriendPicker friends={manyFriends} selectedIds={['f-1']} onToggle={onToggle} />
+        <ParticipantSearchPicker availableFriends={manyNames} selectedNames={[]} onAdd={onAdd} />
+      </div>
+    );
+
+    // Bounded initial render (15 rows instead of 100) + summary footer
+    expect(screen.getByText(/Showing 15 of 100 friends/i)).toBeInTheDocument();
+    expect(screen.getByText(/\+94 more/i)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Friend 087/i })).not.toBeInTheDocument();
+
+    // Search immediately locates Friend 087 in both group picker & expense participant picker
+    fireEvent.change(screen.getByLabelText('Search friends by name or @username…'), { target: { value: '087' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Friend 087/i }));
+    expect(onToggle).toHaveBeenCalledWith('f-87');
+
+    fireEvent.change(screen.getByLabelText('Search friends to add to split'), { target: { value: '087' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Friend 087' }));
+    expect(onAdd).toHaveBeenCalledWith('Friend 087');
   });
 });

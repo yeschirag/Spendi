@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 
 /**
  * Unified flat brand mark and wordmark for Spendi.
- * Two overlapping ledger slips with a terracotta accent, replacing inconsistent PNG/circle marks.
+ * Adapts cleanly across dark graphite and light paper themes.
  */
 export const SpendiLogo = ({ to = '/', size = 'md', onClick, showWordmark = true, className = '' }) => {
   const iconSize = size === 'sm' ? 24 : size === 'lg' ? 32 : 28;
@@ -24,9 +24,24 @@ export const SpendiLogo = ({ to = '/', size = 'md', onClick, showWordmark = true
         aria-hidden="true"
         className="shrink-0"
       >
-        <rect x="3" y="6" width="16" height="19" rx="3.5" fill="#EFE9DF" stroke="#1F1B16" strokeWidth="1.5" />
-        <rect x="9" y="3" width="16" height="19" rx="3.5" fill="#C23E17" />
-        <path d="M13.5 9.5H20.5M13.5 13H18.5M15.5 9.5C17.3 9.5 18.2 10.4 18.2 11.7C18.2 13 17.2 13.9 15.4 13.9H14L18.5 17.5" stroke="#FDFBF7" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        <rect
+          x="3"
+          y="6"
+          width="16"
+          height="19"
+          rx="3.5"
+          fill="var(--color-surface-sunken)"
+          stroke="var(--color-border-strong)"
+          strokeWidth="1.5"
+        />
+        <rect x="9" y="3" width="16" height="19" rx="3.5" fill="var(--color-accent)" />
+        <path
+          d="M13.5 9.5H20.5M13.5 13H18.5M15.5 9.5C17.3 9.5 18.2 10.4 18.2 11.7C18.2 13 17.2 13.9 15.4 13.9H14L18.5 17.5"
+          stroke="#FFFFFF"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </svg>
       {showWordmark && (
         <span
@@ -45,7 +60,7 @@ export const SpendiLogo = ({ to = '/', size = 'md', onClick, showWordmark = true
     <Link
       to={to}
       onClick={onClick}
-      className="inline-flex items-center rounded-[var(--radius-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+      className="inline-flex items-center rounded-[var(--radius-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent-ink)]"
       aria-label="Spendi home"
     >
       {mark}

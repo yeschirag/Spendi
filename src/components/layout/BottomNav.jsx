@@ -7,7 +7,7 @@ export const BottomNav = () => {
   const linkClass = ({ isActive }) =>
     `flex flex-col items-center justify-center gap-1 min-w-[48px] min-h-[44px] px-2 py-1 rounded-[var(--radius-sm)] transition-colors duration-150 ${
       isActive
-        ? 'text-[var(--color-accent)]'
+        ? 'text-[var(--color-accent-ink)]'
         : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
     }`;
 

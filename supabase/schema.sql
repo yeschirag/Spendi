@@ -32,7 +32,7 @@ $$ LANGUAGE plpgsql;
 
 CREATE TABLE public.profiles (
     id            UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-    email         TEXT NOT NULL UNIQUE,
+    email         TEXT UNIQUE,
     username      TEXT UNIQUE,
     full_name     TEXT,
     display_name  TEXT,
@@ -50,20 +50,34 @@ CREATE TRIGGER profiles_updated_at
     FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    base_handle TEXT;
+    full_name_val TEXT;
 BEGIN
-    INSERT INTO public.profiles (id, email, full_name, avatar_url, username, phone)
+    base_handle := NULLIF(
+        regexp_replace(lower(COALESCE(split_part(NEW.email, '@', 1), 'user')), '[^a-z0-9_]', '', 'g'),
+        ''
+    );
+    full_name_val := NULLIF(trim(COALESCE(NEW.raw_user_meta_data->>'full_name', '')), '');
+
+    INSERT INTO public.profiles (id, email, full_name, display_name, avatar_url, username, phone)
     VALUES (
         NEW.id,
-        NEW.email,
-        NEW.raw_user_meta_data->>'full_name',
+        NULLIF(trim(COALESCE(NEW.email, '')), ''),
+        full_name_val,
+        COALESCE(NULLIF(trim(COALESCE(NEW.raw_user_meta_data->>'display_name', '')), ''), full_name_val),
         NEW.raw_user_meta_data->>'avatar_url',
-        split_part(NEW.email, '@', 1) || '_' || substr(md5(random()::text), 1, 4),
-        NEW.raw_user_meta_data->>'phone'
+        COALESCE(base_handle, 'user') || '_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 6),
+        NULLIF(trim(COALESCE(NEW.raw_user_meta_data->>'phone', '')), '')
     );
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
 CREATE TRIGGER on_auth_user_created
     AFTER INSERT ON auth.users
@@ -120,10 +134,24 @@ CREATE TABLE public.friendships (
     requester_id  UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     addressee_id  UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     status        public.friendship_status NOT NULL DEFAULT 'pending',
+    blocked_by    UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
 
     CONSTRAINT friendships_no_self CHECK (requester_id != addressee_id)
+);
+
+CREATE TABLE public.friend_invites (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    inviter_id      UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    token           TEXT NOT NULL UNIQUE,
+    recipient_name  TEXT,
+    recipient_email TEXT,
+    recipient_phone TEXT,
+    status          TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'revoked')),
+    accepted_by     UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    expires_at      TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '14 days'),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- Note: Cannot use UNIQUE() directly with expressions in CREATE TABLE. Use UNIQUE INDEX instead:
@@ -148,7 +176,7 @@ CREATE TYPE public.split_type AS ENUM ('equal', 'percentage', 'custom');
 
 CREATE TABLE public.expenses (
     id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    created_by   UUID NOT NULL REFERENCES public.profiles(id),
+    created_by   UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     group_id     UUID,  
     category_id  UUID NOT NULL REFERENCES public.categories(id),
     title        TEXT NOT NULL,
@@ -181,7 +209,7 @@ CREATE INDEX idx_expenses_date_user ON public.expenses (created_by, date DESC) W
 CREATE TABLE public.expense_participants (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     expense_id    UUID NOT NULL REFERENCES public.expenses(id) ON DELETE CASCADE,
-    user_id       UUID NOT NULL REFERENCES public.profiles(id),
+    user_id       UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     amount_paid   NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (amount_paid >= 0),
     amount_owed   NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (amount_owed >= 0),
     percentage    NUMERIC(5,2),  
@@ -208,8 +236,9 @@ CREATE TYPE public.settlement_status AS ENUM ('pending', 'confirmed', 'rejected'
 
 CREATE TABLE public.settlements (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    payer_id      UUID NOT NULL REFERENCES public.profiles(id),
-    payee_id      UUID NOT NULL REFERENCES public.profiles(id),
+    payer_id      UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    payee_id      UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    recorded_by   UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     group_id      UUID,  
     amount        NUMERIC(12,2) NOT NULL CHECK (amount > 0),
     currency      TEXT NOT NULL DEFAULT 'INR',
@@ -271,16 +300,33 @@ CREATE INDEX idx_notifications_user_all ON public.notifications (user_id, create
 -- Migration 009: Row Level Security Policies (Phase 1)
 -- ============================================================
 
-GRANT ALL ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO authenticated;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon;
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Authenticated users can view all profiles"
+CREATE POLICY "Users can view related profiles"
     ON public.profiles FOR SELECT
     TO authenticated
-    USING (true);
+    USING (
+        auth.uid() = id
+        OR EXISTS (
+            SELECT 1 FROM public.friendships f
+            WHERE (f.requester_id = auth.uid() AND f.addressee_id = profiles.id)
+               OR (f.addressee_id = auth.uid() AND f.requester_id = profiles.id)
+        )
+        OR EXISTS (
+            SELECT 1 FROM public.group_members gm1
+            JOIN public.group_members gm2 ON gm1.group_id = gm2.group_id
+            WHERE gm1.user_id = auth.uid() AND gm2.user_id = profiles.id
+        )
+        OR EXISTS (
+            SELECT 1 FROM public.expense_participants ep1
+            JOIN public.expense_participants ep2 ON ep1.expense_id = ep2.expense_id
+            WHERE ep1.user_id = auth.uid() AND ep2.user_id = profiles.id
+        )
+    );
 
 CREATE POLICY "Users can insert own profile"
     ON public.profiles FOR INSERT
@@ -325,17 +371,38 @@ CREATE POLICY "Users can view own friendships"
 CREATE POLICY "Users can send friend requests"
     ON public.friendships FOR INSERT
     TO authenticated
-    WITH CHECK (auth.uid() = requester_id);
+    WITH CHECK (auth.uid() = requester_id AND status = 'pending');
 
 CREATE POLICY "Users can update friendships"
     ON public.friendships FOR UPDATE
     TO authenticated
-    USING (auth.uid() = requester_id OR auth.uid() = addressee_id);
+    USING (
+        (auth.uid() = requester_id OR auth.uid() = addressee_id)
+        AND (status != 'blocked' OR blocked_by = auth.uid())
+    )
+    WITH CHECK (
+        (status != 'blocked' OR blocked_by = auth.uid())
+        AND (
+            (auth.uid() = addressee_id AND status IN ('accepted', 'rejected', 'blocked'))
+            OR (auth.uid() = requester_id AND status IN ('pending', 'blocked'))
+        )
+    );
 
 CREATE POLICY "Users can remove friendships"
     ON public.friendships FOR DELETE
     TO authenticated
-    USING (auth.uid() = requester_id OR auth.uid() = addressee_id);
+    USING (
+        (auth.uid() = requester_id OR auth.uid() = addressee_id)
+        AND (status != 'blocked' OR blocked_by = auth.uid())
+    );
+
+ALTER TABLE public.friend_invites ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users manage own friend invites"
+    ON public.friend_invites FOR ALL
+    TO authenticated
+    USING (inviter_id = auth.uid())
+    WITH CHECK (inviter_id = auth.uid());
 
 ALTER TABLE public.expenses ENABLE ROW LEVEL SECURITY;
 
@@ -361,12 +428,19 @@ $$;
 CREATE POLICY "Users can view relevant expenses"
     ON public.expenses FOR SELECT
     TO authenticated
-    USING (created_by = auth.uid() OR public.is_expense_participant(id));
+    USING (
+        created_by = auth.uid()
+        OR public.is_expense_participant(id)
+        OR (group_id IS NOT NULL AND public.is_group_member(group_id))
+    );
 
 CREATE POLICY "Users can create expenses"
     ON public.expenses FOR INSERT
     TO authenticated
-    WITH CHECK (created_by = auth.uid());
+    WITH CHECK (
+        created_by = auth.uid()
+        AND (group_id IS NULL OR public.is_group_member(group_id))
+    );
 
 CREATE POLICY "Creators can update expenses"
     ON public.expenses FOR UPDATE
@@ -386,12 +460,25 @@ CREATE POLICY "Users can view relevant participants"
     USING (
         public.is_expense_creator(expense_id) 
         OR public.is_expense_participant(expense_id)
+        OR EXISTS (
+            SELECT 1 FROM public.expenses e
+            WHERE e.id = expense_id
+              AND e.group_id IS NOT NULL
+              AND public.is_group_member(e.group_id)
+        )
     );
 
 CREATE POLICY "Expense creators manage participants"
     ON public.expense_participants FOR INSERT
     TO authenticated
-    WITH CHECK (public.is_expense_creator(expense_id));
+    WITH CHECK (
+        public.is_expense_creator(expense_id)
+        AND EXISTS (
+            SELECT 1 FROM public.expenses e
+            WHERE e.id = expense_id
+              AND public.can_share_expense_with(expense_participants.user_id, e.group_id)
+        )
+    );
 
 CREATE POLICY "Expense creators update participants"
     ON public.expense_participants FOR UPDATE
@@ -408,17 +495,29 @@ ALTER TABLE public.settlements ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Users can view own settlements"
     ON public.settlements FOR SELECT
     TO authenticated
-    USING (payer_id = auth.uid() OR payee_id = auth.uid());
+    USING (
+        payer_id = auth.uid()
+        OR payee_id = auth.uid()
+        OR (group_id IS NOT NULL AND public.is_group_member(group_id))
+    );
 
 CREATE POLICY "Users can create settlements"
     ON public.settlements FOR INSERT
     TO authenticated
-    WITH CHECK (payer_id = auth.uid());
+    WITH CHECK (
+        (payer_id = auth.uid() OR payee_id = auth.uid())
+        AND (group_id IS NULL OR public.is_group_member(group_id))
+    );
 
 CREATE POLICY "Users can update own settlements"
     ON public.settlements FOR UPDATE
     TO authenticated
     USING (payee_id = auth.uid() OR payer_id = auth.uid());
+
+CREATE POLICY "Users can delete own settlements"
+    ON public.settlements FOR DELETE
+    TO authenticated
+    USING (recorded_by = auth.uid() OR payer_id = auth.uid() OR payee_id = auth.uid());
 
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 
@@ -437,76 +536,97 @@ CREATE POLICY "Users can update own notifications"
 -- ============================================================
 
 CREATE OR REPLACE VIEW public.user_balances WITH (security_invoker = on) AS
-WITH expense_debts AS (
+WITH participant_nets AS (
     SELECT
-        ep_debtor.user_id AS debtor_id,
-        ep_creditor.user_id AS creditor_id,
-        (ep_debtor.amount_owed - ep_debtor.amount_paid) AS debt_amount
-    FROM public.expense_participants ep_debtor
-    JOIN public.expenses e ON e.id = ep_debtor.expense_id
-    JOIN public.expense_participants ep_creditor ON ep_creditor.expense_id = e.id
+        ep.expense_id,
+        ep.user_id,
+        (ep.amount_paid - ep.amount_owed) AS net_amount
+    FROM public.expense_participants ep
+    JOIN public.expenses e ON e.id = ep.expense_id
     WHERE e.is_deleted = false
-      AND ep_debtor.amount_paid < ep_debtor.amount_owed
-      AND ep_creditor.amount_paid > ep_creditor.amount_owed
-      AND ep_debtor.user_id != ep_creditor.user_id
 ),
-settlement_credits AS (
-    SELECT payer_id, payee_id, SUM(amount) AS total_settled
+expense_surplus_totals AS (
+    SELECT
+        expense_id,
+        SUM(GREATEST(net_amount, 0)) AS total_surplus
+    FROM participant_nets
+    GROUP BY expense_id
+),
+directed_expense_debts AS (
+    SELECT
+        d.user_id AS debtor_id,
+        c.user_id AS creditor_id,
+        ROUND(ABS(d.net_amount) * (c.net_amount / NULLIF(st.total_surplus, 0)), 2) AS amount
+    FROM participant_nets d
+    JOIN participant_nets c ON c.expense_id = d.expense_id
+    JOIN expense_surplus_totals st ON st.expense_id = d.expense_id
+    WHERE d.net_amount < -0.005
+      AND c.net_amount > 0.005
+      AND d.user_id != c.user_id
+      AND st.total_surplus > 0
+),
+directed_settlements AS (
+    SELECT payer_id, payee_id, amount
     FROM public.settlements
     WHERE status = 'confirmed'
-    GROUP BY payer_id, payee_id
 ),
-net_debts AS (
+pair_ledger AS (
     SELECT
-        debtor_id,
-        creditor_id,
-        SUM(debt_amount) AS total_owed
-    FROM expense_debts
-    GROUP BY debtor_id, creditor_id
+        LEAST(debtor_id, creditor_id) AS u1,
+        GREATEST(debtor_id, creditor_id) AS u2,
+        SUM(CASE WHEN debtor_id < creditor_id THEN amount ELSE -amount END) AS signed_u1_owes_u2
+    FROM (
+        SELECT debtor_id, creditor_id, amount FROM directed_expense_debts
+        UNION ALL
+        SELECT payee_id AS debtor_id, payer_id AS creditor_id, amount FROM directed_settlements
+    ) flows
+    GROUP BY LEAST(debtor_id, creditor_id), GREATEST(debtor_id, creditor_id)
 )
 SELECT
-    nd.debtor_id,
-    nd.creditor_id,
-    nd.total_owed
-        - COALESCE(sc.total_settled, 0)
-        + COALESCE(sc_reverse.total_settled, 0)
-    AS net_balance
-FROM net_debts nd
-LEFT JOIN settlement_credits sc
-    ON sc.payer_id = nd.debtor_id AND sc.payee_id = nd.creditor_id
-LEFT JOIN settlement_credits sc_reverse
-    ON sc_reverse.payer_id = nd.creditor_id AND sc_reverse.payee_id = nd.debtor_id
-WHERE nd.total_owed - COALESCE(sc.total_settled, 0) + COALESCE(sc_reverse.total_settled, 0) > 0.01;
+    CASE WHEN signed_u1_owes_u2 > 0 THEN u1 ELSE u2 END AS debtor_id,
+    CASE WHEN signed_u1_owes_u2 > 0 THEN u2 ELSE u1 END AS creditor_id,
+    ABS(ROUND(signed_u1_owes_u2, 2)) AS net_balance
+FROM pair_ledger
+WHERE ABS(signed_u1_owes_u2) > 0.01;
 
 -- ============================================================
 -- Migration 011: Database Triggers
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION public.notify_friend_request()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
 BEGIN
-    INSERT INTO public.notifications (user_id, type, title, body, data, action_url)
-    VALUES (
-        NEW.addressee_id,
-        'friend_request_received',
-        'New Friend Request',
-        (SELECT COALESCE(display_name, full_name, email) FROM public.profiles WHERE id = NEW.requester_id) || ' wants to connect',
-        jsonb_build_object('friendship_id', NEW.id, 'requester_id', NEW.requester_id),
-        '/friends'
-    );
+    IF NEW.status = 'pending' AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'pending') THEN
+        INSERT INTO public.notifications (user_id, type, title, body, data, action_url)
+        VALUES (
+            NEW.addressee_id,
+            'friend_request_received',
+            'New Friend Request',
+            COALESCE((SELECT COALESCE(display_name, full_name, username, 'Someone') FROM public.profiles WHERE id = NEW.requester_id), 'Someone') || ' wants to connect',
+            jsonb_build_object('friendship_id', NEW.id, 'requester_id', NEW.requester_id),
+            '/friends'
+        );
+    END IF;
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
 CREATE TRIGGER on_friend_request
-    AFTER INSERT ON public.friendships
+    AFTER INSERT OR UPDATE ON public.friendships
     FOR EACH ROW
-    WHEN (NEW.status = 'pending')
     EXECUTE FUNCTION public.notify_friend_request();
 
 
 CREATE OR REPLACE FUNCTION public.notify_friend_accepted()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
 BEGIN
     IF NEW.status = 'accepted' AND OLD.status = 'pending' THEN
         INSERT INTO public.notifications (user_id, type, title, body, data, action_url)
@@ -514,14 +634,14 @@ BEGIN
             NEW.requester_id,
             'friend_request_accepted',
             'Friend Request Accepted',
-            (SELECT COALESCE(display_name, full_name, email) FROM public.profiles WHERE id = NEW.addressee_id) || ' accepted your request',
+            COALESCE((SELECT COALESCE(display_name, full_name, username, 'Your friend') FROM public.profiles WHERE id = NEW.addressee_id), 'Your friend') || ' accepted your request',
             jsonb_build_object('friendship_id', NEW.id, 'addressee_id', NEW.addressee_id),
             '/friends'
         );
     END IF;
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
 CREATE TRIGGER on_friend_accepted
     AFTER UPDATE ON public.friendships
@@ -530,21 +650,28 @@ CREATE TRIGGER on_friend_accepted
 
 
 CREATE OR REPLACE FUNCTION public.notify_settlement()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    target_user UUID;
 BEGIN
+    target_user := CASE WHEN NEW.payee_id = auth.uid() THEN NEW.payer_id ELSE NEW.payee_id END;
     INSERT INTO public.notifications (user_id, type, title, body, data, action_url)
     VALUES (
-        NEW.payee_id,
-        'settlement_requested',
-        'Settlement Received',
-        (SELECT COALESCE(display_name, full_name, email) FROM public.profiles WHERE id = NEW.payer_id)
-            || ' settled ₹' || NEW.amount::TEXT,
+        target_user,
+        'settlement_confirmed',
+        'Settlement Recorded',
+        COALESCE((SELECT COALESCE(display_name, full_name, username, 'Someone') FROM public.profiles WHERE id = COALESCE(auth.uid(), NEW.payer_id)), 'Someone')
+            || ' recorded a ' || COALESCE(NEW.currency, 'INR') || ' ' || NEW.amount::TEXT || ' settlement',
         jsonb_build_object('settlement_id', NEW.id, 'payer_id', NEW.payer_id, 'amount', NEW.amount),
-        '/settlements'
+        '/history?tab=settlements'
     );
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
 CREATE TRIGGER on_settlement_created
     AFTER INSERT ON public.settlements
@@ -552,8 +679,70 @@ CREATE TRIGGER on_settlement_created
     EXECUTE FUNCTION public.notify_settlement();
 
 -- ============================================================
--- Migration 012: Search Users RPC
+-- Migration 012: Privacy-Preserving Exact Contact Lookup & Invites
 -- ============================================================
+
+CREATE OR REPLACE FUNCTION public.lookup_user_for_friend(contact_input TEXT)
+RETURNS TABLE (
+    id UUID,
+    username TEXT,
+    full_name TEXT,
+    display_name TEXT,
+    avatar_url TEXT,
+    matched_by TEXT
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    clean_text TEXT;
+    clean_handle TEXT;
+    clean_digits TEXT;
+BEGIN
+    clean_text := lower(trim(COALESCE(contact_input, '')));
+    IF clean_text = '' THEN
+        RETURN;
+    END IF;
+
+    clean_handle := ltrim(clean_text, '@');
+    clean_digits := regexp_replace(clean_text, '[^0-9]', '', 'g');
+
+    RETURN QUERY
+    SELECT
+        p.id,
+        p.username,
+        p.full_name,
+        p.display_name,
+        p.avatar_url,
+        CASE
+            WHEN p.email IS NOT NULL AND lower(p.email) = clean_text THEN 'email'
+            WHEN length(clean_digits) >= 7 AND p.phone IS NOT NULL THEN 'phone'
+            ELSE 'username'
+        END AS matched_by
+    FROM public.profiles p
+    WHERE p.id != auth.uid()
+      AND p.is_active = true
+      AND NOT EXISTS (
+          SELECT 1 FROM public.friendships f
+          WHERE f.status = 'blocked'
+            AND ((f.requester_id = auth.uid() AND f.addressee_id = p.id) OR (f.addressee_id = auth.uid() AND f.requester_id = p.id))
+      )
+      AND (
+          (p.email IS NOT NULL AND position('@' IN clean_text) > 1 AND lower(p.email) = clean_text)
+          OR (
+              length(clean_digits) >= 7 AND p.phone IS NOT NULL AND regexp_replace(p.phone, '[^0-9]', '', 'g') != ''
+              AND (
+                  regexp_replace(p.phone, '[^0-9]', '', 'g') = clean_digits
+                  OR (length(clean_digits) = 10 AND right(regexp_replace(p.phone, '[^0-9]', '', 'g'), 10) = clean_digits)
+                  OR (length(regexp_replace(p.phone, '[^0-9]', '', 'g')) = 10 AND right(clean_digits, 10) = regexp_replace(p.phone, '[^0-9]', '', 'g'))
+              )
+          )
+          OR (p.username IS NOT NULL AND position(' ' IN clean_handle) = 0 AND length(clean_handle) >= 3 AND lower(p.username) = clean_handle)
+      )
+    LIMIT 5;
+END;
+$$;
 
 CREATE OR REPLACE FUNCTION public.search_users(search_term TEXT)
 RETURNS TABLE (
@@ -564,31 +753,12 @@ RETURNS TABLE (
     display_name TEXT,
     avatar_url TEXT
 )
-LANGUAGE plpgsql
+LANGUAGE sql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-BEGIN
-    RETURN QUERY
-    SELECT 
-        p.id, 
-        p.email, 
-        p.username,
-        p.full_name, 
-        p.display_name, 
-        p.avatar_url
-    FROM public.profiles p
-    WHERE 
-        p.id != auth.uid() -- Exclude the current user
-        AND p.is_active = true
-        AND (
-            p.username ILIKE search_term || '%'
-            OR p.email ILIKE '%' || search_term || '%'
-            OR p.full_name ILIKE '%' || search_term || '%'
-            OR p.display_name ILIKE '%' || search_term || '%'
-        )
-    LIMIT 10;
-END;
+    SELECT l.id, NULL::TEXT AS email, l.username, l.full_name, l.display_name, l.avatar_url
+    FROM public.lookup_user_for_friend(search_term) l;
 $$;
 
 
@@ -628,7 +798,7 @@ CREATE TABLE public.group_invites (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     group_id      UUID NOT NULL REFERENCES public.groups(id) ON DELETE CASCADE,
     token         TEXT NOT NULL UNIQUE,
-    created_by    UUID NOT NULL REFERENCES public.profiles(id),
+    created_by    UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     expires_at    TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '7 days'),
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -640,19 +810,49 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.groups TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.group_members TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.group_invites TO authenticated;
 
--- Helper functions to avoid infinite recursion in RLS
--- (We keep is_group_admin as it safely checks role without recursion if SELECT policy is true)
+CREATE OR REPLACE FUNCTION public.is_group_member(check_group_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.group_members
+    WHERE group_id = check_group_id AND user_id = auth.uid()
+  );
+$$;
+
 CREATE OR REPLACE FUNCTION public.is_group_admin(check_group_id UUID)
 RETURNS BOOLEAN
-LANGUAGE plpgsql
+LANGUAGE sql
 SECURITY DEFINER
+SET search_path = public
 AS $$
-BEGIN
-  RETURN EXISTS (
+  SELECT EXISTS (
     SELECT 1 FROM public.group_members 
     WHERE group_id = check_group_id AND user_id = auth.uid() AND role = 'admin'
   );
-END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.can_share_expense_with(target_user_id UUID, target_group_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    target_user_id = auth.uid()
+    OR (
+      target_group_id IS NOT NULL
+      AND public.is_group_member(target_group_id)
+      AND EXISTS (SELECT 1 FROM public.group_members WHERE group_id = target_group_id AND user_id = target_user_id)
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.friendships f
+      WHERE f.status = 'accepted'
+        AND ((f.requester_id = auth.uid() AND f.addressee_id = target_user_id)
+          OR (f.addressee_id = auth.uid() AND f.requester_id = target_user_id))
+    );
 $$;
 
 -- Add RLS for groups
@@ -691,32 +891,106 @@ DROP POLICY IF EXISTS "Users can view members of their groups" ON public.group_m
 CREATE POLICY "Users can view members of their groups"
     ON public.group_members FOR SELECT
     TO authenticated
-    USING (true); -- Simplest way to avoid infinite recursion, safe for this scale
+    USING (public.is_group_member(group_id) OR user_id = auth.uid());
 
 DROP POLICY IF EXISTS "Users can add themselves to a group (via join)" ON public.group_members;
-CREATE POLICY "Users can add themselves to a group (via join)"
+CREATE POLICY "Users can add themselves only when creator or admin"
     ON public.group_members FOR INSERT
     TO authenticated
-    WITH CHECK (user_id = auth.uid());
+    WITH CHECK (
+        public.is_group_admin(group_id)
+        OR (
+            user_id = auth.uid()
+            AND EXISTS (SELECT 1 FROM public.groups g WHERE g.id = group_id AND g.created_by = auth.uid())
+        )
+    );
 
 DROP POLICY IF EXISTS "Admins can add/remove members" ON public.group_members;
-CREATE POLICY "Admins can add/remove members"
-    ON public.group_members FOR ALL
+CREATE POLICY "Admins can update group members"
+    ON public.group_members FOR UPDATE
     TO authenticated
-    USING (public.is_group_admin(group_id));
+    USING (public.is_group_admin(group_id))
+    WITH CHECK (public.is_group_admin(group_id));
+
+CREATE POLICY "Users can leave or admins manage members"
+    ON public.group_members FOR DELETE
+    TO authenticated
+    USING (user_id = auth.uid() OR public.is_group_admin(group_id));
 
 -- Add RLS for group_invites
 DROP POLICY IF EXISTS "Group members can view invites" ON public.group_invites;
-CREATE POLICY "Group members can view invites"
+CREATE POLICY "Admins can view invites"
     ON public.group_invites FOR SELECT
     TO authenticated
-    USING (true);
+    USING (public.is_group_admin(group_id));
 
 DROP POLICY IF EXISTS "Admins can create invites" ON public.group_invites;
 CREATE POLICY "Admins can create invites"
     ON public.group_invites FOR INSERT
     TO authenticated
     WITH CHECK (created_by = auth.uid() AND public.is_group_admin(group_id));
+
+CREATE POLICY "Admins can update invites"
+    ON public.group_invites FOR UPDATE
+    TO authenticated
+    USING (public.is_group_admin(group_id))
+    WITH CHECK (public.is_group_admin(group_id));
+
+CREATE POLICY "Admins can revoke invites"
+    ON public.group_invites FOR DELETE
+    TO authenticated
+    USING (public.is_group_admin(group_id));
+
+CREATE OR REPLACE FUNCTION public.join_group_by_token(invite_token TEXT)
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    target_group_id UUID;
+BEGIN
+    IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Not authenticated'; END IF;
+    SELECT gi.group_id INTO target_group_id
+    FROM public.group_invites gi
+    WHERE gi.token = trim(COALESCE(invite_token, '')) AND gi.expires_at > now()
+    LIMIT 1;
+    IF target_group_id IS NULL THEN RAISE EXCEPTION 'Invalid or expired invite link.'; END IF;
+    INSERT INTO public.group_members (group_id, user_id, role)
+    VALUES (target_group_id, auth.uid(), 'member')
+    ON CONFLICT (group_id, user_id) DO NOTHING;
+    RETURN target_group_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.accept_friend_invite(invite_token TEXT)
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    inv_row public.friend_invites%ROWTYPE;
+    existing_row public.friendships%ROWTYPE;
+BEGIN
+    IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Not authenticated'; END IF;
+    SELECT * INTO inv_row FROM public.friend_invites
+    WHERE token = trim(COALESCE(invite_token, '')) AND status = 'pending' AND expires_at > now() LIMIT 1;
+    IF inv_row.id IS NULL THEN RAISE EXCEPTION 'Invalid or expired friend invite link.'; END IF;
+    IF inv_row.inviter_id = auth.uid() THEN RETURN inv_row.inviter_id; END IF;
+    SELECT * INTO existing_row FROM public.friendships
+    WHERE (requester_id = inv_row.inviter_id AND addressee_id = auth.uid())
+       OR (requester_id = auth.uid() AND addressee_id = inv_row.inviter_id) LIMIT 1;
+    IF existing_row.id IS NOT NULL THEN
+        IF existing_row.status = 'blocked' THEN RAISE EXCEPTION 'Cannot accept invite due to block status.'; END IF;
+        UPDATE public.friendships SET status = 'accepted' WHERE id = existing_row.id;
+    ELSE
+        INSERT INTO public.friendships (requester_id, addressee_id, status) VALUES (inv_row.inviter_id, auth.uid(), 'accepted');
+    END IF;
+    UPDATE public.friend_invites SET status = 'accepted', accepted_by = auth.uid() WHERE id = inv_row.id;
+    RETURN inv_row.inviter_id;
+END;
+$$;
 
 -- Also foreign keys for group_id were already present in expenses and settlements, but just loosely typed.
 -- Let's add the explicit foreign key constraints.
