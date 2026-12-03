@@ -128,7 +128,7 @@ export const AuthPage = () => {
           </div>
         </aside>
 
-        <section className="panel-strong flex flex-col justify-center p-6 sm:p-10 lg:p-12 animate-fade-rise">
+        <section className="panel-strong flex flex-col justify-start p-6 sm:p-10 lg:p-12 animate-fade-rise">
           <div className="lg:hidden mb-6 flex items-center justify-between gap-4">
             <SpendiLogo to="/" />
             <ThemeToggle />

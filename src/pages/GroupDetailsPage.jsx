@@ -23,6 +23,7 @@ import { getSettlementPlan, recordSettlement } from '../services/settlement';
 import { useToast } from '../components/ui/toast-context';
 import { SkeletonGroup } from '../components/ui/Skeleton';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { FriendPicker } from '../components/ui/FriendPicker';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { computeExpenseUserShare } from '../utils/splits';
 import { formatINR, formatDate } from '../utils/format';
@@ -519,7 +520,7 @@ export const GroupDetailsPage = () => {
             <section className="panel p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="section-title text-lg">Members ({group.group_members.length})</h2>
-                {isAdmin && addableFriends.length > 0 && (
+                {isAdmin && (
                   <button
                     type="button"
                     onClick={() => {
@@ -753,30 +754,21 @@ export const GroupDetailsPage = () => {
                 </button>
               </div>
               <form onSubmit={handleAddMembers} className="space-y-4">
-                <div className="max-h-60 overflow-y-auto divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-[var(--radius-sm)]">
-                  {addableFriends.map((f) => {
-                    const checked = selectedFriendIds.includes(f.id);
-                    const fName = f.display_name || f.full_name || f.email || 'Friend';
-                    return (
-                      <label
-                        key={f.id}
-                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 cursor-pointer hover:bg-[var(--color-neutral-bg)]"
-                      >
-                        <span className="text-sm text-[var(--color-text-primary)] truncate">{fName}</span>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() =>
-                            setSelectedFriendIds((prev) =>
-                              checked ? prev.filter((x) => x !== f.id) : [...prev, f.id]
-                            )
-                          }
-                          className="accent-[var(--color-accent)]"
-                        />
-                      </label>
-                    );
-                  })}
-                </div>
+                <FriendPicker
+                  friends={addableFriends}
+                  selectedIds={selectedFriendIds}
+                  onToggle={(fid) =>
+                    setSelectedFriendIds((prev) =>
+                      prev.includes(fid) ? prev.filter((x) => x !== fid) : [...prev, fid]
+                    )
+                  }
+                  onClearAll={() => setSelectedFriendIds([])}
+                  onInviteAction={() => {
+                    setAddMembersOpen(false);
+                    handleInvite(false);
+                  }}
+                  inviteActionLabel="Copy group invite link"
+                />
                 <div className="flex gap-2.5 pt-2">
                   <button type="button" onClick={() => setAddMembersOpen(false)} className="button-secondary flex-1">
                     Cancel

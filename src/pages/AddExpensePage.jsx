@@ -13,12 +13,12 @@ import {
   UploadCloud,
   X,
   Loader2,
-  UserPlus,
 } from 'lucide-react';
 import { ReceiptOCR } from '../components/modals/ReceiptOCR';
 import { DigitalReceiptCard } from '../components/expenses/DigitalReceiptCard';
 import { CategoryIcon } from '../utils/icons';
 import { CategoryModal } from '../components/modals/CategoryModal';
+import { ParticipantSearchPicker } from '../components/ui/FriendPicker';
 import { addCustomCategory } from '../services/db';
 import { processReceiptImage, validateOCRResult, formatOCRForUI } from '../services/ocr';
 import { computeFinalSplits, getSplitTotal } from '../utils/splits';
@@ -89,10 +89,10 @@ export const AddExpensePage = () => {
   const [splitWith, setSplitWith] = useState(() =>
     prefillFriendName && prefillFriendName !== 'You' ? ['You', prefillFriendName] : ['You']
   );
-  const [friendSearch, setFriendSearch] = useState('');
   const [paidBy, setPaidBy] = useState('You');
   const [isMultiPayer, setIsMultiPayer] = useState(false);
   const [paidByMap, setPaidByMap] = useState({});
+  const [extraPayers, setExtraPayers] = useState([]);
   const [splitType, setSplitType] = useState('equal');
   const [splitsData, setSplitsData] = useState({});
   const [receiptData, setReceiptData] = useState(initialReceipt);
@@ -124,6 +124,24 @@ export const AddExpensePage = () => {
   const payerPool = useMemo(
     () => Array.from(new Set(['You', ...splitWith, ...availableFriends])),
     [splitWith, availableFriends]
+  );
+
+  const activeMultiPayerPool = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          'You',
+          ...splitWith,
+          ...extraPayers,
+          ...Object.keys(paidByMap).filter((k) => (parseFloat(paidByMap[k]) || 0) > 0),
+        ])
+      ),
+    [splitWith, extraPayers, paidByMap]
+  );
+
+  const additionalPayerCandidates = useMemo(
+    () => availableFriends.filter((f) => !activeMultiPayerPool.includes(f)),
+    [availableFriends, activeMultiPayerPool]
   );
 
   const categoryList = useMemo(() => {
@@ -184,10 +202,10 @@ export const AddExpensePage = () => {
     setPaidBy('You');
     setIsMultiPayer(false);
     setPaidByMap({});
+    setExtraPayers([]);
     setSplitWith(['You']);
     setSplitsData({});
     lastAutoRef.current = {};
-    setFriendSearch('');
   };
 
   const handleAmountChange = (e) => {
@@ -197,7 +215,6 @@ export const AddExpensePage = () => {
 
   const addParticipant = (friend) => {
     setSplitWith((prev) => (prev.includes(friend) ? prev : [...prev, friend]));
-    setFriendSearch('');
   };
 
   const removeParticipant = (person) => {
@@ -215,6 +232,9 @@ export const AddExpensePage = () => {
     setFormError(null);
     if (!isMultiPayer) {
       setPaidByMap({ [paidBy]: amountNum > 0 ? amountNum.toFixed(2) : '' });
+      if (paidBy !== 'You' && !splitWith.includes(paidBy)) {
+        setExtraPayers([paidBy]);
+      }
       setIsMultiPayer(true);
     } else {
       setIsMultiPayer(false);
@@ -222,8 +242,8 @@ export const AddExpensePage = () => {
   };
 
   const totalPaidMulti = useMemo(
-    () => payerPool.reduce((sum, person) => sum + (parseFloat(paidByMap[person]) || 0), 0),
-    [payerPool, paidByMap]
+    () => activeMultiPayerPool.reduce((sum, person) => sum + (parseFloat(paidByMap[person]) || 0), 0),
+    [activeMultiPayerPool, paidByMap]
   );
 
   const isMultiPaidBalanced = !isMultiPayer || (amountNum > 0 && Math.abs(totalPaidMulti - amountNum) < 0.01);
@@ -272,7 +292,7 @@ export const AddExpensePage = () => {
 
     const cleanedPaidByMap = isMultiPayer
       ? Object.fromEntries(
-          payerPool
+          activeMultiPayerPool
             .map((p) => [p, Number((parseFloat(paidByMap[p]) || 0).toFixed(2))])
             .filter(([, val]) => val > 0)
         )
@@ -419,6 +439,7 @@ export const AddExpensePage = () => {
     setPaidBy('You');
     setIsMultiPayer(false);
     setPaidByMap({});
+    setExtraPayers([]);
     setSplitWith(['You']);
     setSplitType('equal');
     setSplitsData({});
@@ -427,10 +448,6 @@ export const AddExpensePage = () => {
     setReceiptFileName('');
     setFormError(null);
   };
-
-  const unselectedFriends = availableFriends.filter(
-    (f) => !splitWith.includes(f) && (!friendSearch.trim() || f.toLowerCase().includes(friendSearch.toLowerCase()))
-  );
 
   return (
     <div className="min-h-full bg-[var(--color-bg)] text-[var(--color-text-primary)]">
@@ -580,7 +597,7 @@ export const AddExpensePage = () => {
                   </div>
                 ) : (
                   <div className="space-y-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-2.5">
-                    {payerPool.map((person) => (
+                    {activeMultiPayerPool.map((person) => (
                       <div key={person} className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium text-[var(--color-text-primary)] truncate">{person}</span>
                         <div className="focus-well flex items-center rounded-[var(--radius-xs)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2 py-1">
@@ -599,6 +616,27 @@ export const AddExpensePage = () => {
                         </div>
                       </div>
                     ))}
+                    {additionalPayerCandidates.length > 0 && (
+                      <div className="relative pt-1">
+                        <select
+                          aria-label="Add another payer"
+                          value=""
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val) setExtraPayers((prev) => (prev.includes(val) ? prev : [...prev, val]));
+                          }}
+                          className="field py-1.5 text-xs pr-8 cursor-pointer appearance-none"
+                        >
+                          <option value="">+ Add another payer…</option>
+                          {additionalPayerCandidates.map((cand) => (
+                            <option key={cand} value={cand}>
+                              {cand}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown size={13} strokeWidth={1.5} className="absolute right-2.5 top-[calc(50%+2px)] -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
+                      </div>
+                    )}
                     <div className={`text-[11px] font-medium pt-1 border-t border-[var(--color-border)] flex justify-between ${isMultiPaidBalanced ? 'text-[var(--color-positive)]' : 'text-[var(--color-warning)]'}`}>
                       <span>Paid total</span>
                       <span className="data-number">{formatMoney(totalPaidMulti)} / {formatMoney(amountNum)}</span>
@@ -821,38 +859,11 @@ export const AddExpensePage = () => {
                 </div>
               )}
 
-              {availableFriends.length > 0 && (
-                <div className="space-y-2 pt-1">
-                  {availableFriends.length > 5 && (
-                    <div className="relative">
-                      <UserPlus size={15} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
-                      <input
-                        type="text"
-                        value={friendSearch}
-                        onChange={(e) => setFriendSearch(e.target.value)}
-                        placeholder="Filter people to add…"
-                        className="field pl-9 py-2 text-base sm:text-sm"
-                      />
-                    </div>
-                  )}
-
-                  {unselectedFriends.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {unselectedFriends.map((f) => (
-                        <button
-                          key={f}
-                          type="button"
-                          onClick={() => addParticipant(f)}
-                          className="chip text-xs"
-                        >
-                          <Plus size={13} strokeWidth={1.5} />
-                          <span>{f}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+              <ParticipantSearchPicker
+                availableFriends={availableFriends}
+                selectedNames={splitWith}
+                onAdd={addParticipant}
+              />
             </div>
 
             {/* Notes */}

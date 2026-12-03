@@ -2,13 +2,14 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useAppContext } from '../context/AppContext';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Trash2, Edit2, Save, Check, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Trash2, Edit2, Save, ChevronDown, X } from 'lucide-react';
 import { computeFinalSplits, getSplitTotal } from '../utils/splits';
 import { getExpenseById } from '../services/db';
 import { formatCurrencyAmount, formatINR } from '../utils/format';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { SkeletonGroup } from '../components/ui/Skeleton';
 import { DigitalReceiptCard } from '../components/expenses/DigitalReceiptCard';
+import { ParticipantSearchPicker } from '../components/ui/FriendPicker';
 import { useToast } from '../components/ui/toast-context';
 
 const FALLBACK_CATEGORIES = [
@@ -129,6 +130,7 @@ const ExpenseEditor = ({
   const [paidBy, setPaidBy] = useState(expense.paidBy || 'You');
   const [isMultiPayer, setIsMultiPayer] = useState(initialMulti);
   const [paidByMap, setPaidByMap] = useState(expense.paidByMap || {});
+  const [extraPayers, setExtraPayers] = useState([]);
   const [splitWith, setSplitWith] = useState(initialSplitWith);
   const [splitType, setSplitType] = useState(initialSplitType);
   const [splitsData, setSplitsData] = useState(expense.splitsData || {});
@@ -142,8 +144,26 @@ const ExpenseEditor = ({
     currency === 'INR' ? formatINR(val) : formatCurrencyAmount(val, currency);
 
   const participantPool = useMemo(
-    () => Array.from(new Set(['You', ...availableFriends, ...splitWith])),
+    () => Array.from(new Set(['You', ...splitWith, ...availableFriends])),
     [availableFriends, splitWith]
+  );
+
+  const activeMultiPayerPool = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          'You',
+          ...splitWith,
+          ...extraPayers,
+          ...Object.keys(paidByMap).filter((k) => (parseFloat(paidByMap[k]) || 0) > 0),
+        ])
+      ),
+    [splitWith, extraPayers, paidByMap]
+  );
+
+  const additionalPayerCandidates = useMemo(
+    () => availableFriends.filter((f) => !activeMultiPayerPool.includes(f)),
+    [availableFriends, activeMultiPayerPool]
   );
 
   useEffect(() => {
@@ -182,6 +202,7 @@ const ExpenseEditor = ({
     setPaidBy(expense.paidBy || 'You');
     setIsMultiPayer(initialMulti);
     setPaidByMap(expense.paidByMap || {});
+    setExtraPayers([]);
     setSplitWith(initialSplitWith);
     setSplitType(initialSplitType);
     setSplitsData(expense.splitsData || {});
@@ -209,8 +230,8 @@ const ExpenseEditor = ({
   };
 
   const totalPaidMulti = useMemo(
-    () => participantPool.reduce((sum, p) => sum + (parseFloat(paidByMap[p]) || 0), 0),
-    [participantPool, paidByMap]
+    () => activeMultiPayerPool.reduce((sum, p) => sum + (parseFloat(paidByMap[p]) || 0), 0),
+    [activeMultiPayerPool, paidByMap]
   );
 
   const isMultiPaidBalanced = !isMultiPayer || (amountNum > 0 && Math.abs(totalPaidMulti - amountNum) < 0.01);
@@ -256,7 +277,7 @@ const ExpenseEditor = ({
 
     const cleanedPaidByMap = isMultiPayer
       ? Object.fromEntries(
-          participantPool
+          activeMultiPayerPool
             .map((p) => [p, Number((parseFloat(paidByMap[p]) || 0).toFixed(2))])
             .filter(([, val]) => val > 0)
         )
@@ -463,6 +484,9 @@ const ExpenseEditor = ({
                     onClick={() => {
                       if (!isMultiPayer) {
                         setPaidByMap({ [paidBy]: amountNum > 0 ? amountNum.toFixed(2) : '' });
+                        if (paidBy !== 'You' && !splitWith.includes(paidBy)) {
+                          setExtraPayers([paidBy]);
+                        }
                         setIsMultiPayer(true);
                       } else {
                         setIsMultiPayer(false);
@@ -496,7 +520,7 @@ const ExpenseEditor = ({
                 </div>
               ) : (
                 <div className="space-y-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-3">
-                  {participantPool.map((person) => {
+                  {activeMultiPayerPool.map((person) => {
                     const paidVal = paidByMap[person] ?? 0;
                     if (!isEditing && (!paidVal || Number(paidVal) <= 0)) return null;
                     return (
@@ -521,6 +545,27 @@ const ExpenseEditor = ({
                       </div>
                     );
                   })}
+                  {isEditing && additionalPayerCandidates.length > 0 && (
+                    <div className="relative pt-1">
+                      <select
+                        aria-label="Add another payer"
+                        value=""
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val) setExtraPayers((prev) => (prev.includes(val) ? prev : [...prev, val]));
+                        }}
+                        className="field py-1.5 text-xs pr-8 cursor-pointer appearance-none"
+                      >
+                        <option value="">+ Add another payer…</option>
+                        {additionalPayerCandidates.map((cand) => (
+                          <option key={cand} value={cand}>
+                            {cand}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown size={13} strokeWidth={1.5} className="absolute right-2.5 top-[calc(50%+2px)] -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
+                    </div>
+                  )}
                   {isEditing && (
                     <div className={`text-xs font-medium pt-1.5 border-t border-[var(--color-border)] flex justify-between ${isMultiPaidBalanced ? 'text-[var(--color-positive)]' : 'text-[var(--color-warning)]'}`}>
                       <span>Paid total</span>
@@ -613,71 +658,74 @@ const ExpenseEditor = ({
               </div>
 
               <div className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-[var(--radius-md)] overflow-hidden bg-[var(--color-surface-elevated)]">
-                {participantPool.map((person) => {
-                  const isSelected = splitWith.includes(person);
-                  if (!isSelected && !isEditing) return null;
+                {splitWith.map((person) => {
                   const readOnlyShare =
                     expense.splitOwedAmounts?.[person] ??
                     finalSplitsPreview[person] ??
                     0;
                   return (
-                    <div key={person} className="flex items-center justify-between gap-4 px-4 py-3">
-                      <label className={`flex items-center gap-3 flex-1 min-w-0 ${isEditing ? 'cursor-pointer' : 'cursor-default'}`}>
-                        {isEditing && (
-                          <span
-                            className={`w-5 h-5 rounded-[var(--radius-xs)] flex items-center justify-center border transition-colors shrink-0 ${
-                              isSelected
-                                ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
-                                : 'bg-[var(--color-surface)] border-[var(--color-border-strong)] text-transparent'
-                            }`}
-                          >
-                            <Check size={12} strokeWidth={2.2} />
-                          </span>
-                        )}
-                        <input
-                          type="checkbox"
-                          disabled={!isEditing}
-                          value={person}
-                          checked={isSelected}
-                          onChange={() => handleSplitWithChange(person)}
-                          className="sr-only"
-                        />
-                        <span className={`text-sm font-medium truncate ${isSelected ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)]'}`}>
+                    <div key={person} className="flex items-center justify-between gap-3 px-4 py-3">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="w-8 h-8 rounded-full bg-[var(--color-surface-sunken)] border border-[var(--color-border)] flex items-center justify-center text-xs font-semibold text-[var(--color-text-primary)] shrink-0">
+                          {(person === 'You' ? 'Y' : person).charAt(0).toUpperCase()}
+                        </div>
+                        <span className="text-sm font-medium text-[var(--color-text-primary)] truncate">
                           {person}
                         </span>
-                      </label>
+                      </div>
 
-                      {isSelected && isEditing && splitType !== 'equal' ? (
-                        <div className="flex items-center gap-2 shrink-0">
-                          <div className="focus-well flex items-center rounded-[var(--radius-xs)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2.5 py-1">
-                            {splitType === 'exact' && <span className="text-xs text-[var(--color-text-muted)] mr-1">{currencySymbol}</span>}
-                            <input
-                              type="number"
-                              step={splitType === 'shares' ? '0.5' : '0.01'}
-                              min="0"
-                              value={splitsData[person] ?? ''}
-                              onChange={(e) => handleSplitDataChange(person, e.target.value)}
-                              className="w-20 bg-transparent text-right data-number text-base sm:text-sm focus:outline-none"
-                              placeholder="0.00"
-                            />
-                            {splitType === 'percentage' && <span className="text-xs text-[var(--color-text-muted)] ml-1">%</span>}
-                            {splitType === 'shares' && <span className="text-xs text-[var(--color-text-muted)] ml-1">x</span>}
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isEditing && splitType !== 'equal' ? (
+                          <div className="flex items-center gap-2">
+                            <div className="focus-well flex items-center rounded-[var(--radius-xs)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2.5 py-1">
+                              {splitType === 'exact' && <span className="text-xs text-[var(--color-text-muted)] mr-1">{currencySymbol}</span>}
+                              <input
+                                type="number"
+                                step={splitType === 'shares' ? '0.5' : '0.01'}
+                                min="0"
+                                value={splitsData[person] ?? ''}
+                                onChange={(e) => handleSplitDataChange(person, e.target.value)}
+                                className="w-20 bg-transparent text-right data-number text-base sm:text-sm focus:outline-none"
+                                placeholder="0.00"
+                              />
+                              {splitType === 'percentage' && <span className="text-xs text-[var(--color-text-muted)] ml-1">%</span>}
+                              {splitType === 'shares' && <span className="text-xs text-[var(--color-text-muted)] ml-1">x</span>}
+                            </div>
+                            {splitType === 'shares' && amountNum > 0 && (
+                              <span className="data-number text-xs text-[var(--color-text-muted)] min-w-[4rem] text-right">
+                                {formatMoney(finalSplitsPreview[person] || 0)}
+                              </span>
+                            )}
                           </div>
-                          {splitType === 'shares' && amountNum > 0 && (
-                            <span className="data-number text-xs text-[var(--color-text-muted)] min-w-[4rem] text-right">
-                              {formatMoney(finalSplitsPreview[person] || 0)}
-                            </span>
-                          )}
-                        </div>
-                      ) : isSelected ? (
-                        <span className="data-number text-sm text-[var(--color-text-primary)] shrink-0">
-                          {formatMoney(isEditing ? (finalSplitsPreview[person] || 0) : readOnlyShare)}
-                        </span>
-                      ) : null}
+                        ) : (
+                          <span className="data-number text-sm text-[var(--color-text-primary)] shrink-0">
+                            {formatMoney(isEditing ? (finalSplitsPreview[person] || 0) : readOnlyShare)}
+                          </span>
+                        )}
+
+                        {isEditing && splitWith.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleSplitWithChange(person)}
+                            className="icon-btn text-[var(--color-text-muted)] hover:text-[var(--color-negative)] hover:bg-[var(--color-negative-muted)]"
+                            aria-label={`Remove ${person}`}
+                          >
+                            <X size={14} strokeWidth={1.5} />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
               </div>
+
+              {isEditing && (
+                <ParticipantSearchPicker
+                  availableFriends={availableFriends}
+                  selectedNames={splitWith}
+                  onAdd={(person) => handleSplitWithChange(person)}
+                />
+              )}
 
               {isEditing && splitType !== 'equal' && splitWith.length > 0 && (
                 <div className={`px-3.5 py-2.5 text-xs font-medium ${isValidForm() ? 'tag-positive' : 'tag-negative'}`}>

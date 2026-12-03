@@ -1,12 +1,13 @@
 import { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { X, Users, Check } from 'lucide-react';
+import { X, Users } from 'lucide-react';
 import { createGroup } from '../../services/db';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../ui/toast-context';
 import { useFriends } from '../../context/FriendContext';
 import { useAppContext } from '../../context/AppContext';
 import { useModalFocus } from '../../hooks/useModalFocus';
+import { FriendPicker } from '../ui/FriendPicker';
 
 export const CreateGroupModal = ({ onClose, onSuccess }) => {
   const [name, setName] = useState('');
@@ -101,35 +102,33 @@ export const CreateGroupModal = ({ onClose, onSuccess }) => {
               placeholder="What is this group for?…"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="field min-h-[84px] resize-none"
+              className="field min-h-[78px] resize-none"
             />
           </div>
 
-          {friends.length > 0 && (
-            <div className="space-y-2">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
               <span className="block text-sm font-medium text-[var(--color-text-primary)]">
                 Add friends <span className="text-[var(--color-text-muted)] font-normal">(optional)</span>
               </span>
-              <div className="flex flex-wrap gap-1.5">
-                {friends.map((f) => {
-                  const label = f.display_name || f.full_name || f.username || 'Friend';
-                  const active = selectedFriendIds.includes(f.id);
-                  return (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => toggleMember(f.id)}
-                      aria-pressed={active}
-                      className={`chip ${active ? 'chip-active' : ''}`}
-                    >
-                      {active && <Check size={12} strokeWidth={2.2} aria-hidden="true" />}
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              {selectedFriendIds.length > 0 && (
+                <span className="text-xs text-[var(--color-accent-ink)] font-medium data-number">
+                  {selectedFriendIds.length} selected
+                </span>
+              )}
             </div>
-          )}
+            <FriendPicker
+              friends={friends}
+              selectedIds={selectedFriendIds}
+              onToggle={toggleMember}
+              onClearAll={() => setSelectedFriendIds([])}
+              onInviteAction={() => {
+                onClose();
+                navigate('/friends?tab=add');
+              }}
+              inviteActionLabel="Add or invite friends"
+            />
+          </div>
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <button type="button" className="button-secondary" onClick={onClose}>

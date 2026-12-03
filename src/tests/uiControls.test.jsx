@@ -166,6 +166,7 @@ import { FriendDetailsPage } from '../pages/FriendDetailsPage';
 import { FriendsPage } from '../pages/FriendsPage';
 import { HistoryPage } from '../pages/HistoryPage';
 import { ProfilePage } from '../pages/ProfilePage';
+import { FriendPicker, ParticipantSearchPicker } from '../components/ui/FriendPicker';
 
 const wrap = (ui, initialEntries = ['/']) =>
   render(
@@ -430,5 +431,37 @@ describe('Revamped UI controls & interactive fixes', () => {
     await waitFor(() => {
       expect(mockDeleteSettlement).toHaveBeenCalledWith('set-1');
     });
+  });
+
+  it('FriendPicker and ParticipantSearchPicker scale cleanly for 100+ friends with live search', () => {
+    const manyFriends = Array.from({ length: 100 }, (_, i) => ({
+      id: `f-${i + 1}`,
+      display_name: `Friend ${String(i + 1).padStart(3, '0')}`,
+      username: `friend_${i + 1}`,
+    }));
+    const manyNames = manyFriends.map((f) => f.display_name);
+    const onToggle = vi.fn();
+    const onAdd = vi.fn();
+
+    wrap(
+      <div>
+        <FriendPicker friends={manyFriends} selectedIds={['f-1']} onToggle={onToggle} />
+        <ParticipantSearchPicker availableFriends={manyNames} selectedNames={[]} onAdd={onAdd} />
+      </div>
+    );
+
+    // Bounded initial render (15 rows instead of 100) + summary footer
+    expect(screen.getByText(/Showing 15 of 100 friends/i)).toBeInTheDocument();
+    expect(screen.getByText(/\+94 more/i)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Friend 087/i })).not.toBeInTheDocument();
+
+    // Search immediately locates Friend 087 in both group picker & expense participant picker
+    fireEvent.change(screen.getByLabelText('Search friends by name or @username…'), { target: { value: '087' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Friend 087/i }));
+    expect(onToggle).toHaveBeenCalledWith('f-87');
+
+    fireEvent.change(screen.getByLabelText('Search friends to add to split'), { target: { value: '087' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Friend 087' }));
+    expect(onAdd).toHaveBeenCalledWith('Friend 087');
   });
 });
